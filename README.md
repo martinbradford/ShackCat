@@ -50,6 +50,7 @@ All paths in the repository are relative. Anything that differs between machines
 |----------|----------|---------|
 | `PICO_SDK_PATH` | Yes | Root of the Pico SDK checkout |
 | `PICO_TOOLCHAIN_PATH` | No | Arm GNU toolchain folder, if `arm-none-eabi-gcc` isn't on `PATH` |
+| `PICO_BOARD` | No | `pico2_w` (default) or `pico` for a Pico 1 (RP2040) on the bench |
 
 **Pi 4B (server runtime)**: read by `ScuLan101.Server` at startup.
 

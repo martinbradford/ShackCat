@@ -2,6 +2,21 @@
 
 How the Pico 2W captures the FTdx101's scope frames from the ACC socket and hands them to the Pi 4B. This is a port of Colin MM5AGM's ESP32-S3 firmware ([Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), `firmware/src/main.cpp`), with the ESP32's SPI slave replaced by a PIO state machine. Signal facts below come from his `docs/scope-traces.md` and `docs/protocol.md` (measured on an FTdx101MP); they are to be confirmed on our FTdx101D, which is expected to match because the SCU-LAN10 works identically on both.
 
+## Boards
+
+The firmware builds for two boards, chosen with `PICO_BOARD`:
+
+| | Pico 2W (`pico2_w`) | Pico 1 (`pico`) |
+|---|---|---|
+| Chip | RP2350, 150 MHz | RP2040, 125 MHz default |
+| Role | Target | Bench work until the Pico 2W arrives |
+| SRAM | 520 KB | 264 KB (24 KB of frame buffers still fits easily) |
+| PIO | 3 blocks | 2 blocks |
+| GPIO | 5 V tolerant when powered (still treat as 3.3 V) | **Not 5 V tolerant**: 3.3 V maximum |
+| LED | Via the CYW43 Wi-Fi chip | GP25 |
+
+At 125 MHz a 250 ns clock half-cycle is still ~31 PIO cycles, so capture timing is ample on either chip. PIO, DMA, PWM edge counting, GPIO interrupts and TinyUSB are the same on both, so the capture path uses only APIs common to both. Anything using the CYW43 (LED on the 2W, any future Wi-Fi) sits behind `PICO_CYW43_SUPPORTED` / `CYW43_WL_GPIO_LED_PIN`. The pin choices below (GP3, GP5, GP7, GP9) are free on both boards.
+
 ## Goals
 
 - Capture every frame, byte for byte, at 25 frames/s.
@@ -63,7 +78,7 @@ bitloop:
 
 (For falling-edge sampling the two `wait`s swap. The program is chosen at start-up, or patched in instruction memory, from the saved mode.)
 
-- PIO clock: full system clock (150 MHz). A clock half-cycle is ~250 ns, i.e. ~37 PIO cycles, so the 2-cycle input synchroniser and wait latency are well inside the margin.
+- PIO clock: full system clock (150 MHz on RP2350, 125 MHz on RP2040). A clock half-cycle is ~250 ns, i.e. ~37 or ~31 PIO cycles, so the 2-cycle input synchroniser and wait latency are well inside the margin.
 - DMA: one channel, paced by the state machine's RX DREQ, 8-bit transfers from the RX FIFO into the current frame buffer, transfer count = buffer size (8192 bytes, twice a frame, as Colin does, so a longer frame shows as longer rather than cut).
 
 ### Frame boundaries
@@ -104,7 +119,7 @@ Packet = 8-byte header + payload:
 
 - Edge counts per second on CS, CLOCK, DATA2 and DATA1. Option A: PWM slices in rising-edge counting mode on the odd (B-channel) pins, read every 10 ms and accumulated across the 16-bit wrap, exactly as Colin does with the ESP32 PCNT. Option B: a second PIO state machine; only needed if a pin can't be a PWM B input.
 - Expected while streaming: CS 25, CLOCK ~819,200, DATA2 thousands, DATA1 0.
-- On-board LED (driven through the CYW43 on the Pico 2W): slow blink when streaming, steady when no frames for over a second.
+- On-board LED (through the CYW43 on the Pico 2W, GP25 on the Pico 1): slow blink when streaming, steady when no frames for over a second.
 
 ## Error handling
 

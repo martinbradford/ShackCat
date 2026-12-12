@@ -5,7 +5,7 @@ Standing rules for Claude when working in this repository. Progress lives in [do
 ## Project
 
 SCU-LAN101: a home-grown replacement for the Yaesu SCU-LAN10 network interface for the FTdx101D.
-- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake, board `pico2_w`). Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B.
+- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake; board from `PICO_BOARD`: `pico2_w` default, `pico` for a Pico 1 on the bench). Keep the capture path to APIs common to RP2040 and RP2350; CYW43/Wi-Fi code must be conditional. Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B.
 - `host`: Pi 4B software, **C# / .NET 10**, solution `host/ScuLan101.slnx`.
   - `ScuLan101.Protocol`: SCU-LAN10 protocol library. Keep it **free of I/O** (no sockets, serial, audio, files) so it can be unit-tested on Windows.
   - `ScuLan101.Server`: the executable; owns all hardware and network I/O.
@@ -34,6 +34,6 @@ dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contai
 Firmware (needs `PICO_SDK_PATH`), from `firmware/pico2w`:
 
 ```
-cmake -S . -B build -DPICO_BOARD=pico2_w
+cmake -S . -B build                  # or -DPICO_BOARD=pico, in build-pico
 cmake --build build
 ```
