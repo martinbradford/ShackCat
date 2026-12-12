@@ -1,0 +1,35 @@
+# CLAUDE.md
+
+Standing rules for Claude when working in this repository. Progress lives in [docs/ROADMAP.md](docs/ROADMAP.md); update it when a step is finished.
+
+## Project
+
+SCU-LAN101: a home-grown replacement for the Yaesu SCU-LAN10 network interface for the FTdx101D.
+- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake, board `pico2_w`). Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B.
+- `host`: Pi 4B software, **C# / .NET 10**, solution `host/ScuLan101.slnx`.
+  - `ScuLan101.Protocol`: SCU-LAN10 protocol library. Keep it **free of I/O** (no sockets, serial, audio, files) so it can be unit-tested on Windows.
+  - `ScuLan101.Server`: the executable; owns all hardware and network I/O.
+- `docs`: protocol, ACC spectrum, CAT and audio notes; `ROADMAP.md` tracks progress.
+- `tools`: helper scripts and env templates.
+
+## Rules
+
+- **C#: explicit types, never `var`.** `.editorconfig` enforces this as a build warning; don't suppress it.
+- **All paths relative** to the repo or the file that uses them. Never commit an absolute or drive-letter path.
+- **Machine-specific settings only via environment variables** (SDK/toolchain locations, serial ports, audio devices, network ports). Document every new variable in the README's "Environment variables" section and add it to `tools/env.example.ps1` / `tools/env.example.sh`. Pi runtime settings are read in `host/src/ScuLan101.Server/ServerSettings.cs`.
+- Main development happens on the **shack PC** (Windows, connected to the radio); the laptop has a different disk layout. Don't assume either machine's folders.
+- Don't push; Martin pushes to GitHub himself.
+
+## Build
+
+```
+dotnet build host/ScuLan101.slnx
+dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contained false
+```
+
+Firmware (needs `PICO_SDK_PATH`), from `firmware/pico2w`:
+
+```
+cmake -S . -B build -DPICO_BOARD=pico2_w
+cmake --build build
+```

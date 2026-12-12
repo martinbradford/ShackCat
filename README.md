@@ -15,6 +15,8 @@ FTdx101D ──USB (CAT + audio)────────────────
 | Network server | `host` | Raspberry Pi 4B, Linux ARM64 | C# / .NET 10 |
 | Protocol and hardware notes | `docs` | | Markdown |
 
+See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, and [CLAUDE.md](CLAUDE.md) for the standing rules used when working with Claude.
+
 ## Repository layout
 
 ```
@@ -23,7 +25,7 @@ host/                   .NET solution for the Pi 4B
   ScuLan101.slnx
   src/ScuLan101.Protocol  SCU-LAN10-compatible protocol library
   src/ScuLan101.Server    Server app: merges spectrum, CAT and audio, serves clients
-docs/                   Protocol, ACC spectrum, CAT and audio notes
+docs/                   Protocol, ACC spectrum, CAT and audio notes; ROADMAP.md
 tools/                  Helper scripts (capture, deploy) as they appear
 ```
 

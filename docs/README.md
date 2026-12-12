@@ -2,6 +2,7 @@
 
 | File | Topic |
 |------|-------|
+| [ROADMAP.md](ROADMAP.md) | Phased progress checklist |
 | [architecture.md](architecture.md) | How the parts fit together |
 | [scu-lan10-protocol.md](scu-lan10-protocol.md) | The original SCU-LAN10 network protocol |
 | [acc-spectrum-interface.md](acc-spectrum-interface.md) | Spectrum data on the FTdx101D ACC socket |
