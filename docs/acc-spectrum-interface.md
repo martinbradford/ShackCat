@@ -28,6 +28,9 @@ SCU-LAN101 is GPL-3.0, so code from mm5agm's firmware can be ported directly. Ke
 
 ## Porting plan
 
+The detailed design is in [pico-capture-design.md](pico-capture-design.md).
+
+
 1. Read the frame layout and scope traces; record anything 101D-specific here.
 2. Re-implement the ESP32 capture on the RP2350 using PIO + DMA.
 3. Decide whether the Pico's output to the Pi mimics the ESP32 board's USB format, which would let the server reuse `YaesuAccScope`.

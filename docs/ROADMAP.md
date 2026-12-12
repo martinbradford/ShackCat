@@ -18,10 +18,15 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Confirm USB audio format and sample rate, and SCU-LAN10 network audio format ([audio.md](audio.md))
 
 ## Phase 2: Pico 2W firmware (port of mm5agm's ESP32 firmware)
-- [ ] ACC wiring to the Pico 2W (level shifting only if the 101D differs from 3.3 V)
-- [ ] Port the ESP32 frame capture to RP2350 PIO + DMA
-- [ ] Frame validation and buffering
-- [ ] Pico to Pi 4B link (decide USB CDC, UART or Wi-Fi) and framing; consider matching the ESP32 board's USB output so the `YaesuAccScope` library can be reused
+- [x] Capture design written up ([pico-capture-design.md](pico-capture-design.md))
+- [x] Pico to Pi 4B link: USB CDC with Colin's packet format, so `YaesuAccScope` runs unchanged on the Pi
+- [ ] Martin: check levels and timings on the FTdx101D with a scope
+- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, 470 ohm series, heartbeat link 11-12
+- [ ] PIO + DMA capture with CS-rise frame end and triple buffering
+- [ ] USB CDC output: packets, status text, `2`/`3`/`i` commands
+- [ ] Edge counting with PWM slices
+- [ ] Self-test: replay Colin's captures through a second state machine, compare byte for byte
+- [ ] Live test on the radio; settle the sampling edge; 12-hour soak
 
 ## Phase 3: Pi 4B server
 - [ ] Protocol library: message types and encode/decode, with unit tests
