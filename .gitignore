@@ -32,3 +32,8 @@ Desktop.ini
 
 # Captures can be large; keep samples under docs/samples only if small
 captures/
+
+# Machine-specific settings (see README "Environment variables")
+tools/env.local.*
+.env
+.env.local

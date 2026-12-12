@@ -2,8 +2,14 @@ cmake_minimum_required(VERSION 3.13)
 
 set(PICO_BOARD pico2_w CACHE STRING "Board type")
 
-# Requires PICO_SDK_PATH, or the Pico VS Code extension
-include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+# Machine-specific locations come from environment variables only (see the root README).
+# PICO_SDK_PATH       - root of the Pico SDK checkout (required)
+# PICO_TOOLCHAIN_PATH - Arm GCC toolchain folder (optional if arm-none-eabi-gcc is on PATH)
+if(NOT DEFINED ENV{PICO_SDK_PATH})
+    message(FATAL_ERROR "PICO_SDK_PATH is not set. Point it at your Pico SDK folder.")
+endif()
+file(TO_CMAKE_PATH "$ENV{PICO_SDK_PATH}" PICO_SDK_PATH)
+include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 
 project(scu_lan101_pico C CXX ASM)
 set(CMAKE_C_STANDARD 11)

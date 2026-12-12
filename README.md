@@ -38,6 +38,27 @@ dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contai
 
 **Firmware:** see [firmware/pico2w/README.md](firmware/pico2w/README.md).
 
+## Environment variables
+
+All paths in the repository are relative. Anything that differs between machines (the laptop, the shack PC, the Pi 4B) comes from environment variables, so nothing machine-specific is committed. Templates: [tools/env.example.ps1](tools/env.example.ps1) (Windows) and [tools/env.example.sh](tools/env.example.sh) (Pi). Copy one to `tools/env.local.ps1` / `tools/env.local.sh` (git-ignored), fill it in, and dot-source it, or set the variables permanently in the system settings.
+
+**Development PC (firmware build)**
+
+| Variable | Required | Meaning |
+|----------|----------|---------|
+| `PICO_SDK_PATH` | Yes | Root of the Pico SDK checkout |
+| `PICO_TOOLCHAIN_PATH` | No | Arm GNU toolchain folder, if `arm-none-eabi-gcc` isn't on `PATH` |
+
+**Pi 4B (server runtime)**: read by `ScuLan101.Server` at startup.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `SCULAN101_CAT_PORT` | (none) | Serial device for CAT, e.g. `/dev/ttyUSB0` |
+| `SCULAN101_CAT_BAUD` | `38400` | CAT baud rate |
+| `SCULAN101_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
+| `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link, e.g. `/dev/ttyACM0` |
+| `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
+
 ## Coding conventions
 
 - C#: explicit types, never `var` (enforced as a build warning by `.editorconfig`).

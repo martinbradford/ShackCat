@@ -1,0 +1,38 @@
+namespace ScuLan101.Server;
+
+/// <summary>
+/// Machine-specific settings, read only from environment variables so nothing
+/// host-dependent is committed. See the root README for the list.
+/// </summary>
+internal sealed class ServerSettings
+{
+    public string? CatPort { get; init; }
+    public int CatBaud { get; init; }
+    public string? AudioDevice { get; init; }
+    public string? PicoPort { get; init; }
+    public int ListenPort { get; init; }
+
+    public static ServerSettings FromEnvironment()
+    {
+        return new ServerSettings
+        {
+            CatPort = ReadString("SCULAN101_CAT_PORT"),
+            CatBaud = ReadInt("SCULAN101_CAT_BAUD", 38400),
+            AudioDevice = ReadString("SCULAN101_AUDIO_DEVICE"),
+            PicoPort = ReadString("SCULAN101_PICO_PORT"),
+            ListenPort = ReadInt("SCULAN101_LISTEN_PORT", 0),
+        };
+    }
+
+    private static string? ReadString(string name)
+    {
+        string? value = Environment.GetEnvironmentVariable(name);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private static int ReadInt(string name, int defaultValue)
+    {
+        string? value = ReadString(name);
+        return int.TryParse(value, out int parsed) ? parsed : defaultValue;
+    }
+}

@@ -6,7 +6,7 @@ Language: C/C++ with the Raspberry Pi Pico SDK. Board: `pico2_w`.
 
 ## Building (Windows)
 
-Install the Raspberry Pi Pico extension for VS Code (it installs the SDK and toolchain), or set `PICO_SDK_PATH` and run:
+Set `PICO_SDK_PATH` (and `PICO_TOOLCHAIN_PATH` if the Arm toolchain isn't on `PATH`) for this machine, as described in the root README, then run from this folder:
 
 ```
 cmake -S . -B build -DPICO_BOARD=pico2_w
