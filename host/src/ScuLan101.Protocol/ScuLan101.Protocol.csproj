@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ScuLan101.Protocol</RootNamespace>
+  </PropertyGroup>
+</Project>

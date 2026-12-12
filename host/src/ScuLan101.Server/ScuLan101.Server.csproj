@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ScuLan101.Server</RootNamespace>
+    <RuntimeIdentifiers>linux-arm64;win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ScuLan101.Protocol\ScuLan101.Protocol.csproj" />
+  </ItemGroup>
+</Project>
