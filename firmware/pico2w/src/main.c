@@ -42,7 +42,7 @@ int main(void)
     while (true)
     {
         // TODO: capture ACC spectrum data and forward it to the Pi 4B
-        printf("SCU-LAN101 Pico (%s): not yet implemented\n", PICO_BOARD);
+        printf("SCU-LAN101 Pico (%s): not yet implemented!!\n", PICO_BOARD);
         if (has_led)
         {
             on = !on;
