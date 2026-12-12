@@ -24,7 +24,7 @@ Status: porting from prior work.
 | Firmware, viewer, docs | GPL-3.0 | Facts about the protocol (frame layout, timings, pinout) can be used freely. Copying or translating its code into our firmware makes our firmware a derivative work, which must be released under GPL-3.0 if distributed, with source. |
 | `YaesuAccScope` library | LGPL-3.0 | Our .NET server can reference it from NuGet without becoming GPL. Changes to the library itself must be shared under LGPL. |
 
-Our own licence is still to be chosen; GPL-3.0 would let us port code directly.
+SCU-LAN101 is GPL-3.0, so code from mm5agm's firmware can be ported directly. Keep his copyright notices on anything ported and credit the source in the file header.
 
 ## Porting plan
 

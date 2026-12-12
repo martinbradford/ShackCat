@@ -13,7 +13,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Decode framing, handshake/login, keep-alive, and stream types (CAT, audio, spectrum)
 - [ ] Study mm5agm's ESP32 work (frame layout, scope traces, wiring) and note what carries over ([acc-spectrum-interface.md](acc-spectrum-interface.md))
 - [ ] Confirm the ACC frame format and 3.3 V levels on our FTdx101D (MP and FTDX10 are proven)
-- [ ] Choose the project licence (GPL-3.0 needed to port mm5agm's code directly)
+- [x] Choose the project licence: GPL-3.0, matching mm5agm's firmware
 - [ ] Confirm CAT over USB settings and command set ([cat.md](cat.md))
 - [ ] Confirm USB audio format and sample rate, and SCU-LAN10 network audio format ([audio.md](audio.md))
 

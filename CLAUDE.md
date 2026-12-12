@@ -14,7 +14,7 @@ SCU-LAN101: a home-grown replacement for the Yaesu SCU-LAN10 network interface f
 
 ## Prior work: ACC spectrum decoding
 
-The primary source for the ACC spectrum interface is Colin MM5AGM's **Yaesu_ACC_Spectrum** (https://github.com/mm5agm/Yaesu_ACC_Spectrum): a working ESP32-S3 implementation, with the frame layout in its `docs/protocol.md` and oscilloscope traces of every ACC line in `docs/scope-traces.md`. Port from that work rather than re-deriving it, and credit it. Licences: firmware and viewer GPL-3.0; the .NET `YaesuAccScope` library (NuGet) LGPL-3.0. Copying or translating its GPL code makes the result GPL-3.0; see `docs/acc-spectrum-interface.md`.
+The primary source for the ACC spectrum interface is Colin MM5AGM's **Yaesu_ACC_Spectrum** (https://github.com/mm5agm/Yaesu_ACC_Spectrum): a working ESP32-S3 implementation, with the frame layout in its `docs/protocol.md` and oscilloscope traces of every ACC line in `docs/scope-traces.md`. Port from that work rather than re-deriving it, and credit it. Licences: firmware and viewer GPL-3.0; the .NET `YaesuAccScope` library (NuGet) LGPL-3.0. SCU-LAN101 is GPL-3.0 (see `LICENSE`), so porting that code is allowed: keep the original copyright notices and name the source file in the header of anything ported.
 
 ## Rules
 
