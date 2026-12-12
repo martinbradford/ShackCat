@@ -65,3 +65,8 @@ All paths in the repository are relative. Anything that differs between machines
 
 - C#: explicit types, never `var` (enforced as a build warning by `.editorconfig`).
 - Line endings: LF in the repo except Windows-only files (see `.gitattributes`).
+
+## Acknowledgements
+
+- **Colin MM5AGM** for [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), which decoded the scope data on the ACC socket and built a working ESP32-S3 interface. The Pico 2W firmware here builds on that work. Its firmware is GPL-3.0 and its `YaesuAccScope` library LGPL-3.0; see [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
+- **Eugene YO9VA** for the FTDX10 support in that project.
