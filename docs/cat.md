@@ -15,6 +15,10 @@ Status: read-only queries confirmed on the FTdx101D over USB (2026-12-13).
 - The serial ports and sound card stay visible with the radio switched off. Detect "radio off" by CAT going unanswered, not by the devices disappearing.
 - Changing mode from USB to DATA-U moved the VFO A reading from 14.074050 to 14.074750 MHz (+700 Hz), and back again on return to USB. A client that sets both should set the mode first, then the frequency.
 
+## Direction
+
+Raw Yaesu CAT is to be the main way programs control the radio, at Martin's request; Hamlib stays as an option. Talking to the radio already uses raw CAT (`CatLink`); Hamlib's protocol is only used between WSJT-X and the Pi. Raw access must still block transmit commands until transmit has been tested, and must keep replies to different programs apart.
+
 ## Network CAT for WSJT-X
 
 `RigctlServer` speaks the part of Hamlib's rigctld protocol needed for VFO A frequency and mode, on `SCULAN101_RIGCTL_PORT` (default 4532). In WSJT-X choose the rig **Hamlib NET rigctl** and enter `<Pi address>:4532` as the network server.
