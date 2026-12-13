@@ -17,11 +17,13 @@ Status: receive audio confirmed on the FTdx101D (2026-12-13). Transmit audio not
 
 ## Windows client buffer
 
-`JitterBuffer` holds a set amount of audio (60 ms by default) and plays up to 0.05% fast or slow to follow the difference between the radio's and the PC's sound clocks. Checked on the Pi, not yet on Windows:
+`JitterBuffer` holds a set amount of audio (60 ms by default) and plays up to 0.05% fast or slow to follow the difference between the radio's and the PC's sound clocks. Checked on the Pi:
 
 - Simulated clock errors of +/-100 ppm for 20 minutes: no gaps.
 - Simulated 40 ms network pauses every 10 s: no gaps. A 150 ms pause gives one gap and recovers.
 - Live audio from the server for 90 s: no gaps or lost blocks, with at least 15 ms to spare.
+
+First run on Windows (laptop, Wi-Fi, a TV streaming in the same room, 60 ms buffer): 1 gap, no skips and no lost blocks in 2 minutes, with WSJT-X decoding a full band. Wi-Fi may need a longer buffer than 60 ms; wired not yet measured.
 
 ## Open questions
 
