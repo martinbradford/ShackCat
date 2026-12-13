@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.WebSockets;
+using System.Text;
 using System.Threading.Channels;
 
 namespace ScuLan101.Server;
@@ -35,7 +37,8 @@ internal static class Program
         app.Run();
     }
 
-    private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, IHostApplicationLifetime lifetime)
+    private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, IHostApplicationLifetime lifetime,
+        ILoggerFactory loggers)
     {
         // Browsers let any web site open a WebSocket, so accept only our own page.
         string? origin = context.Request.Headers.Origin;
@@ -53,8 +56,9 @@ internal static class Program
         ChannelReader<byte[]> blocks = audio.Subscribe(id);
         try
         {
-            // Reading is how a close from the browser is noticed; anything sent to us is ignored.
-            Task closed = WaitForCloseAsync(socket, stop);
+            // Reading also notices a close. The Windows client sends text reports on its buffer.
+            ILogger logger = loggers.CreateLogger("ScuLan101.Listener");
+            Task closed = LogReportsUntilCloseAsync(socket, context.Connection.RemoteIpAddress, logger, stop);
             await foreach (byte[] block in blocks.ReadAllAsync(stop.Token))
             {
                 await socket.SendAsync(block, WebSocketMessageType.Binary, true, stop.Token);
@@ -72,17 +76,26 @@ internal static class Program
         }
     }
 
-    private static async Task WaitForCloseAsync(WebSocket socket, CancellationTokenSource stop)
+    private static async Task LogReportsUntilCloseAsync(WebSocket socket, IPAddress? remote, ILogger logger,
+        CancellationTokenSource stop)
     {
-        byte[] ignored = new byte[256];
+        byte[] message = new byte[1024];
         try
         {
             while (socket.State == WebSocketState.Open)
             {
-                WebSocketReceiveResult result = await socket.ReceiveAsync(ignored, stop.Token);
+                WebSocketReceiveResult result = await socket.ReceiveAsync(message, stop.Token);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     break;
+                }
+
+                if (result.MessageType == WebSocketMessageType.Text && result.EndOfMessage)
+                {
+                    // Keep to printable characters, so a client can't forge log lines.
+                    string text = Encoding.ASCII.GetString(message, 0, result.Count);
+                    logger.LogInformation("{Remote}: {Report}", remote,
+                        string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c)));
                 }
             }
         }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.Wave;
 
@@ -14,11 +15,14 @@ internal enum ChannelChoice
 internal sealed partial class PlaybackSource : IWaveProvider
 {
     private readonly JitterBuffer _buffer;
+    private readonly PauseLog _pauses;
     private bool _threadRaised;
+    private long _lastRead;
 
-    public PlaybackSource(JitterBuffer buffer)
+    public PlaybackSource(JitterBuffer buffer, PauseLog pauses)
     {
         _buffer = buffer;
+        _pauses = pauses;
     }
 
     public volatile ChannelChoice Channel;
@@ -35,6 +39,13 @@ internal sealed partial class PlaybackSource : IWaveProvider
             _threadRaised = true;
         }
 
+        long now = Stopwatch.GetTimestamp();
+        if (_lastRead != 0)
+        {
+            _pauses.Add(PauseSource.SoundCard, Stopwatch.GetElapsedTime(_lastRead, now));
+        }
+
+        _lastRead = now;
         Span<float> samples = MemoryMarshal.Cast<byte, float>(buffer.AsSpan(offset, count));
         _buffer.Read(samples);
         ChannelChoice channel = Channel;

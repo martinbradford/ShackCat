@@ -22,6 +22,8 @@ internal sealed class MainForm : Form
     private readonly Label _link = new() { Text = "--", AutoSize = true };
     private readonly Label _bufferNow = new() { Text = "--", AutoSize = true };
     private readonly Label _counts = new() { Text = "--", AutoSize = true };
+    private readonly Label _pauseText = new() { Text = "--", AutoSize = true };
+    private readonly PauseLog _pauses = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
     private readonly ClientSettings _settings = ClientSettings.Load();
@@ -60,6 +62,7 @@ internal sealed class MainForm : Form
         AddRow(table, "Link", _link);
         AddRow(table, "Buffer now", _bufferNow);
         AddRow(table, "Counts", _counts);
+        AddRow(table, "Pauses", _pauseText);
         AddRow(table, "", buttons);
         Controls.Add(table);
 
@@ -182,8 +185,9 @@ internal sealed class MainForm : Form
 
     private void StartAudio(string server)
     {
+        _pauses.Reset();
         _buffer = new JitterBuffer(_settings.BufferMs);
-        _source = new PlaybackSource(_buffer) { Channel = (ChannelChoice)_channel.SelectedItem! };
+        _source = new PlaybackSource(_buffer, _pauses) { Channel = (ChannelChoice)_channel.SelectedItem! };
         WasapiOut player = new(FindOutput(_settings.OutputDevice), AudioClientShareMode.Shared, true, SoundCardMs);
         _player = player;
         player.PlaybackStopped += (_, e) => OnPlaybackStopped(player, e);
@@ -191,7 +195,7 @@ internal sealed class MainForm : Form
         player.Play();
 
         _stop = new CancellationTokenSource();
-        _receiver = new AudioReceiver(server, _buffer);
+        _receiver = new AudioReceiver(server, _buffer, _pauses);
         CancellationToken token = _stop.Token;
         AudioReceiver receiver = _receiver;
         _ = Task.Run(() => receiver.RunAsync(token));
@@ -231,6 +235,7 @@ internal sealed class MainForm : Form
     private void ResetCounts()
     {
         _buffer?.ResetCounts();
+        _pauses.Reset();
         _startedUtc = DateTime.UtcNow;
     }
 
@@ -263,6 +268,8 @@ internal sealed class MainForm : Form
         _link.Text = _receiver.State;
         _bufferNow.Text = $"{stats.LevelMs:F0} ms, lowest {stats.LowestMs:F0} ms, clock correction {stats.DriftPpm:F0} ppm";
         _counts.Text = $"{stats.Gaps} gaps, {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}";
+        _pauseText.Text = $"Longest: network {_pauses.LongestMs(PauseSource.Network):F0} ms, sound card {_pauses.LongestMs(PauseSource.SoundCard):F0} ms\n"
+            + _pauses.Describe(4).Replace("; ", "\n", StringComparison.Ordinal);
         if (_askingStatus)
         {
             return;

@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace ScuLan101.Client;
 
@@ -10,14 +13,18 @@ internal sealed class AudioReceiver
     private const int HeaderBytes = 4;
     private static readonly TimeSpan _silenceLimit = TimeSpan.FromSeconds(3);
 
+    private static readonly TimeSpan _reportInterval = TimeSpan.FromMinutes(1);
+
     private readonly Uri _address;
     private readonly JitterBuffer _buffer;
+    private readonly PauseLog _pauses;
     private volatile string _state = "Connecting";
 
-    public AudioReceiver(string server, JitterBuffer buffer)
+    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses)
     {
         _address = new Uri($"ws://{server}/audio");
         _buffer = buffer;
+        _pauses = pauses;
     }
 
     public string State => _state;
@@ -51,6 +58,9 @@ internal sealed class AudioReceiver
         await socket.ConnectAsync(_address, timeout.Token).ConfigureAwait(false);
         _buffer.Restart();
         byte[] block = new byte[8192];
+        long lastArrival = 0;
+        long lastReport = Stopwatch.GetTimestamp();
+        long gapsReported = _buffer.GetStats().Gaps;
         while (true)
         {
             int length = 0;
@@ -75,9 +85,32 @@ internal sealed class AudioReceiver
             if (length > HeaderBytes)
             {
                 _state = "Connected";
+                long now = Stopwatch.GetTimestamp();
+                if (lastArrival != 0)
+                {
+                    _pauses.Add(PauseSource.Network, Stopwatch.GetElapsedTime(lastArrival, now));
+                }
+
+                lastArrival = now;
                 _buffer.Write(BinaryPrimitives.ReadUInt32LittleEndian(block),
                     MemoryMarshal.Cast<byte, short>(block.AsSpan(HeaderBytes, length - HeaderBytes)));
+
+                BufferStats stats = _buffer.GetStats();
+                if (stats.Gaps != gapsReported || Stopwatch.GetElapsedTime(lastReport, now) > _reportInterval)
+                {
+                    gapsReported = stats.Gaps;
+                    lastReport = now;
+                    await socket.SendAsync(Encoding.ASCII.GetBytes(Report(stats)), WebSocketMessageType.Text, true,
+                        timeout.Token).ConfigureAwait(false);
+                }
             }
         }
+    }
+
+    /// <summary>A line for the Pi's log, so pauses can be studied without visiting this PC.</summary>
+    private string Report(BufferStats stats)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"buffer {_buffer.TargetMs} ms, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps}, skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, recent: {_pauses.Describe(5)}");
     }
 }

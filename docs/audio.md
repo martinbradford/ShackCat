@@ -23,7 +23,11 @@ Status: receive audio confirmed on the FTdx101D (2026-12-13). Transmit audio not
 - Simulated 40 ms network pauses every 10 s: no gaps. A 150 ms pause gives one gap and recovers.
 - Live audio from the server for 90 s: no gaps or lost blocks, with at least 15 ms to spare.
 
-First run on Windows (laptop, Wi-Fi, a TV streaming in the same room, 60 ms buffer): 1 gap, no skips and no lost blocks in 2 minutes, with WSJT-X decoding a full band. Wi-Fi may need a longer buffer than 60 ms; wired not yet measured.
+First run on Windows (laptop, Wi-Fi, a TV streaming in the same room, 60 ms buffer): 1 gap, no skips and no lost blocks in 2 minutes, with WSJT-X decoding a full band. Wired not yet measured.
+
+**Wi-Fi pauses, not steady jitter, set the buffer size.** At 120 ms the laptop had 8 gaps in 4 min 35 s. Pings from the Pi every 20 ms for 4 minutes showed the laptop typically at 2.5 ms, but with six stalls of 58 to 114 ms spaced 2 to 4 s apart, then one of 146 ms about 90 s later. The router never took over 0.4 ms, so the pauses are on the laptop's Wi-Fi, possibly from scanning for other networks (not confirmed).
+
+The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
 ## Open questions
 
