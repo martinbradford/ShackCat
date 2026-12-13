@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
 using System.Net.WebSockets;
 using System.Threading.Channels;
@@ -7,7 +8,9 @@ namespace ScuLan101.Client;
 
 /// <summary>
 /// Sends transmit audio to the Pi. The Pi decides whether any of it reaches the radio, and
-/// drops the radio back to receive if this stream stops.
+/// drops the radio back to receive if this stream stops. Some virtual cables deliver nothing
+/// until a program plays into them, so silence fills in: otherwise the Pi would refuse to
+/// transmit for want of audio, and the program would wait for the transmitter before playing.
 /// </summary>
 internal sealed class AudioSender
 {
@@ -17,6 +20,9 @@ internal sealed class AudioSender
     private const int AudioBytes = 240 * 4;
 
     private static readonly TimeSpan _sendLimit = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _blockLength = TimeSpan.FromMilliseconds(5);
+    private static readonly TimeSpan _idleAfter = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan _idleStep = TimeSpan.FromMilliseconds(20);
 
     private readonly Uri _address;
 
@@ -47,7 +53,6 @@ internal sealed class AudioSender
             _filled += count;
             if (_filled == AudioBytes)
             {
-                BinaryPrimitives.WriteUInt32LittleEndian(_block, _sequence++);
                 _blocks.Writer.TryWrite(_block);
                 _block = new byte[HeaderBytes + AudioBytes];
                 _filled = 0;
@@ -92,12 +97,48 @@ internal sealed class AudioSender
             // Left over from before the link came up.
         }
 
-        while (true)
+        byte[] silence = new byte[HeaderBytes + AudioBytes];
+        long idleSince = 0;
+        long silentBlocks = 0;
+        Task<bool> arrival = _blocks.Reader.WaitToReadAsync(stop).AsTask();
+        while (!stop.IsCancellationRequested)
         {
-            timeout.CancelAfter(_sendLimit);
-            byte[] block = await _blocks.Reader.ReadAsync(timeout.Token).ConfigureAwait(false);
-            await socket.SendAsync(block, WebSocketMessageType.Binary, true, timeout.Token).ConfigureAwait(false);
-            _state = "Sending";
+            TimeSpan patience = idleSince == 0 ? _idleAfter : _idleStep;
+            long waitedFrom = Stopwatch.GetTimestamp();
+            if (await Task.WhenAny(arrival, Task.Delay(patience, stop)).ConfigureAwait(false) == arrival)
+            {
+                idleSince = 0;
+                while (_blocks.Reader.TryRead(out byte[]? block))
+                {
+                    await SendBlockAsync(socket, block, timeout).ConfigureAwait(false);
+                }
+
+                arrival = _blocks.Reader.WaitToReadAsync(stop).AsTask();
+                _state = "Sending";
+                continue;
+            }
+
+            if (idleSince == 0)
+            {
+                idleSince = waitedFrom;
+                silentBlocks = 0;
+            }
+
+            // Keep pace with the clock, however late the timer was.
+            long due = (long)(Stopwatch.GetElapsedTime(idleSince) / _blockLength);
+            for (; silentBlocks < due; silentBlocks++)
+            {
+                await SendBlockAsync(socket, silence, timeout).ConfigureAwait(false);
+            }
+
+            _state = "Ready, nothing is playing into the cable";
         }
+    }
+
+    private async Task SendBlockAsync(ClientWebSocket socket, byte[] block, CancellationTokenSource timeout)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(block, _sequence++);
+        timeout.CancelAfter(_sendLimit);
+        await socket.SendAsync(block, WebSocketMessageType.Binary, true, timeout.Token).ConfigureAwait(false);
     }
 }

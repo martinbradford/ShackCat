@@ -9,6 +9,8 @@ Status: tested on the FTdx101D at 5 W into a dummy load (2026-12-13), first with
 3. `TransmitControl` checks everything below, sets the power limit, reads it back, and keys the radio with `TX1;`.
 4. `TransmitAudio` plays the audio into the radio. It sends silence whenever the radio isn't keyed.
 
+The client sends silence while the virtual cable is idle. On the laptop, the client got no audio from the cable before WSJT-X transmitted, so the Pi refused to key, and WSJT-X plays nothing until the radio is keyed.
+
 On release, audio already received plays out first (at most 0.7 s).
 
 ## Safety rules
