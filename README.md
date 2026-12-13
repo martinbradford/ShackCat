@@ -70,7 +70,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl" |
 | `SCULAN101_TX_ENABLE` | (locked) | `1` allows transmitting. Anything else keeps transmit locked. Read [docs/transmit.md](docs/transmit.md) first |
 | `SCULAN101_TX_MAX_WATTS` | `5` | Highest power setting allowed while transmitting, 5 to 100. The radio's setting is lowered to this before keying |
-| `SCULAN101_TX_MAX_SECONDS` | `15` | Longest single transmission, 1 to 120 |
+| `SCULAN101_TX_MAX_SECONDS` | `15` | Longest single transmission, 1 to 300. WSPR needs about 115 |
 | `SCULAN101_TX_AUDIO_DEVICE` | same as `SCULAN101_AUDIO_DEVICE` | ALSA device that transmit audio is played into |
 
 **Windows PC (audio client)**: read by `ScuLan101.Client`. Its window saves them for you as Windows user variables, so there's normally no need to set them by hand.

@@ -35,7 +35,7 @@ internal sealed class ServerSettings
             TransmitEnabled = ReadString("SCULAN101_TX_ENABLE") == "1",
             TransmitAudioDevice = ReadString("SCULAN101_TX_AUDIO_DEVICE") ?? ReadString("SCULAN101_AUDIO_DEVICE"),
             TransmitMaximumWatts = Math.Clamp(ReadInt("SCULAN101_TX_MAX_WATTS", 5), 5, 100),
-            TransmitMaximumSeconds = Math.Clamp(ReadInt("SCULAN101_TX_MAX_SECONDS", 15), 1, 120),
+            TransmitMaximumSeconds = Math.Clamp(ReadInt("SCULAN101_TX_MAX_SECONDS", 15), 1, 300),
         };
     }
 
