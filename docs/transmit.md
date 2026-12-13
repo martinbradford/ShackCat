@@ -65,6 +65,8 @@ From WSJT-X on the shack PC (wired, virtual cable, 60 ms buffer), an audio peak 
 
 A full FT8 CQ from WSJT-X lasted 13.9 s. Recorded through the radio's monitor and decoded with `jt9`, it gave one clean decode at +36 dB with DT 0.2 s.
 
+WSJT-X on the laptop (Wi-Fi, 500 ms buffer) sent 21 s of Tune with no gaps. Its **Test PTT** button keys the radio without any sound, so a silent key-up there doesn't mean the cable is faulty.
+
 The first WSJT-X transmissions broke up: the audio thread waited for a lock that was held while the radio answered CAT, for longer than the sound device's 40 ms buffer. `TransmitControl.Keyed` is now read without the lock. Afterwards, 15 s of Tune recorded through the radio's monitor was one unbroken tone, with no gaps or underruns. A simulated radio must answer as slowly as the real one (about 5 ms) to show this kind of fault.
 
 - The power setting is separate for each mode: DATA-U read 10 W when AM read 5 W.
