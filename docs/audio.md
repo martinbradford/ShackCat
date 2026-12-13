@@ -27,6 +27,8 @@ First run on Windows (laptop, Wi-Fi, a TV streaming in the same room, 60 ms buff
 
 **Wi-Fi pauses, not steady jitter, set the buffer size.** At 120 ms the laptop had 8 gaps in 4 min 35 s. Pings from the Pi every 20 ms for 4 minutes showed the laptop typically at 2.5 ms, but with six stalls of 58 to 114 ms spaced 2 to 4 s apart, then one of 146 ms about 90 s later. The router never took over 0.4 ms, so the pauses are on the laptop's Wi-Fi, possibly from scanning for other networks (not confirmed).
 
+The client's own records (laptop, Bluetooth headset off, 60 ms buffer) showed quiet spells of minutes with no pause over 46 ms, then a burst: 267 ms at 15:00:55, and a run of 58 to 170 ms over about 2 s at 15:01:07. Sound card waits never passed 22 ms. Bluetooth is therefore not the only cause. Pings are a poor guide here: they got worse when no audio was flowing.
+
 The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
 ## Open questions

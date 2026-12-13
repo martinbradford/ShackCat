@@ -80,7 +80,11 @@ internal sealed class MainForm : Form
         _bufferMs.ValueChanged += (_, _) => ApplyBuffer();
         _output.DropDown += (_, _) => LoadOutputs();
         _timer.Tick += async (_, _) => await RefreshDisplayAsync();
-        FormClosing += (_, _) => StopAudio("Stopped");
+        FormClosing += (_, _) =>
+        {
+            SaveBuffer();
+            StopAudio("Stopped");
+        };
     }
 
     protected override void Dispose(bool disposing)
@@ -143,6 +147,7 @@ internal sealed class MainForm : Form
     {
         if (_player is not null)
         {
+            SaveBuffer();
             StopAudio("Stopped");
             return;
         }
@@ -230,6 +235,13 @@ internal sealed class MainForm : Form
         _frequency.Text = "--";
         _link.Text = "--";
         _radio.Text = reason;
+    }
+
+    /// <summary>Keeps a buffer size that was changed while playing.</summary>
+    private void SaveBuffer()
+    {
+        _settings.BufferMs = (int)_bufferMs.Value;
+        _settings.Save();
     }
 
     private void ResetCounts()
