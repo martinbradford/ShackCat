@@ -21,6 +21,7 @@ Status: read-only queries confirmed on the FTdx101D over USB (2026-12-13).
 
 - **Transmit is refused**: `T 1` gets an error, and no transmit command exists in the code. Split is refused too.
 - There is no login: anyone on the LAN can tune the radio. Don't expose the port to the internet.
+- Works with WSJT-X 3.1.0 (improved PLUS edition) on the laptop, 2026-12-13: it set the radio to 14.074000 MHz and DATA-U.
 - Tested with Hamlib 4.6.2's `rigctl`: read and set frequency and mode, and refusal of transmit.
 - Hamlib asks `\get_lock_mode` before every mode change. Without a valid answer it silently skips the change; without a second `RPRT 0` line it stalls for 20 seconds.
 
