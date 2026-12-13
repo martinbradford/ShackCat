@@ -1,6 +1,6 @@
 # Transmit
 
-Status: tested on the FTdx101D at 5 W into a dummy load (2026-12-13), first with tones made on the Pi, then with WSJT-X's Tune on the shack PC. A full FT8 transmission is still to be tested.
+Status: tested on the FTdx101D at 5 W into a dummy load (2026-12-13), first with tones made on the Pi, then with WSJT-X on the shack PC.
 
 ## How it works
 
@@ -58,6 +58,8 @@ The time limit, power change, mode change, second program, second computer, unan
 The time limit has since stopped two WSJT-X Tune transmissions on the real radio at 15 s.
 
 From WSJT-X on the shack PC (wired, virtual cable, 60 ms buffer), an audio peak of 6% of full scale gave power 24 and ALC 3. At 31%, ALC was 56.
+
+A full FT8 CQ from WSJT-X lasted 13.9 s. Recorded through the radio's monitor and decoded with `jt9`, it gave one clean decode at +36 dB with DT 0.2 s.
 
 The first WSJT-X transmissions broke up: the audio thread waited for a lock that was held while the radio answered CAT, for longer than the sound device's 40 ms buffer. `TransmitControl.Keyed` is now read without the lock. Afterwards, 15 s of Tune recorded through the radio's monitor was one unbroken tone, with no gaps or underruns. A simulated radio must answer as slowly as the real one (about 5 ms) to show this kind of fault.
 
