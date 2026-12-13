@@ -4,9 +4,9 @@ using System.Threading.Channels;
 namespace ScuLan101.Server;
 
 /// <summary>
-/// First version: receive only. Serves a test page with the radio's live status and
-/// receive audio. Still to come: the SCU-LAN10 protocol, CAT passthrough, transmit
-/// audio, and spectrum frames from the Pico 2W.
+/// Serves a test page with the radio's live status and receive audio, and a Hamlib
+/// rigctl connection for programs such as WSJT-X. Transmit is blocked. Still to come:
+/// the SCU-LAN10 protocol, transmit audio, and spectrum frames from the Pico 2W.
 /// </summary>
 internal static class Program
 {
@@ -18,14 +18,15 @@ internal static class Program
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<AudioCapture>();
-        builder.Services.AddSingleton<CatMonitor>();
+        builder.Services.AddSingleton<CatLink>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AudioCapture>());
-        builder.Services.AddHostedService(services => services.GetRequiredService<CatMonitor>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<CatLink>());
+        builder.Services.AddHostedService<RigctlServer>();
 
         WebApplication app = builder.Build();
         app.UseWebSockets();
         app.MapGet("/", () => Results.Content(TestPage.Html, "text/html; charset=utf-8"));
-        app.MapGet("/status", (AudioCapture audio, CatMonitor cat) => Results.Json(new
+        app.MapGet("/status", (AudioCapture audio, CatLink cat) => Results.Json(new
         {
             radio = cat.Status,
             audio = new { running = audio.Running, blocks = audio.Blocks, overruns = audio.Overruns },

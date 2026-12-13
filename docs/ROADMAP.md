@@ -33,6 +33,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Protocol library: message types and encode/decode, with unit tests
 - [ ] Spectrum input from the Pico
 - [x] Receive-only test server: live status and receive audio on a web page
+- [x] Network CAT for WSJT-X (Hamlib rigctl): VFO A frequency and mode, transmit refused
 - [ ] CAT passthrough over USB serial
 - [ ] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum

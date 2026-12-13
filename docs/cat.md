@@ -13,6 +13,16 @@ Status: read-only queries confirmed on the FTdx101D over USB (2026-12-13).
 - 38400 baud, 8N1, with RTS raised. `ID;` returns `ID0681;`.
 - Reply time for `FA;`: median 5.0 ms, maximum 6.5 ms over 2,851 queries in 5 minutes, with audio capture running at the same time.
 - The serial ports and sound card stay visible with the radio switched off. Detect "radio off" by CAT going unanswered, not by the devices disappearing.
+- Changing mode from USB to DATA-U moved the VFO A reading from 14.074050 to 14.074750 MHz (+700 Hz), and back again on return to USB. A client that sets both should set the mode first, then the frequency.
+
+## Network CAT for WSJT-X
+
+`RigctlServer` speaks the part of Hamlib's rigctld protocol needed for VFO A frequency and mode, on `SCULAN101_RIGCTL_PORT` (default 4532). In WSJT-X choose the rig **Hamlib NET rigctl** and enter `<Pi address>:4532` as the network server.
+
+- **Transmit is refused**: `T 1` gets an error, and no transmit command exists in the code. Split is refused too.
+- There is no login: anyone on the LAN can tune the radio. Don't expose the port to the internet.
+- Tested with Hamlib 4.6.2's `rigctl`: read and set frequency and mode, and refusal of transmit.
+- Hamlib asks `\get_lock_mode` before every mode change. Without a valid answer it silently skips the change; without a second `RPRT 0` line it stalls for 20 seconds.
 
 ## Open questions
 

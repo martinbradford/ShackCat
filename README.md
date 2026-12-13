@@ -64,6 +64,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link, e.g. `/dev/ttyACM0` |
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
 | `SCULAN101_WEB_PORT` | `8080` | Port of the receive-only test page (live frequency, meter and receive audio) |
+| `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl". Transmit is refused |
 
 ## Coding conventions
 

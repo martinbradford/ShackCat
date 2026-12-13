@@ -12,6 +12,7 @@ internal sealed class ServerSettings
     public string? PicoPort { get; init; }
     public int ListenPort { get; init; }
     public int WebPort { get; init; }
+    public int RigctlPort { get; init; }
 
     public static ServerSettings FromEnvironment()
     {
@@ -23,6 +24,7 @@ internal sealed class ServerSettings
             PicoPort = ReadString("SCULAN101_PICO_PORT"),
             ListenPort = ReadInt("SCULAN101_LISTEN_PORT", 0),
             WebPort = ReadInt("SCULAN101_WEB_PORT", 8080),
+            RigctlPort = ReadInt("SCULAN101_RIGCTL_PORT", 4532),
         };
     }
 

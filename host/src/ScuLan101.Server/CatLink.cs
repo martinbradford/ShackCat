@@ -11,23 +11,100 @@ internal sealed record RadioStatus(bool RadioOn, long VfoA, long VfoB, string Mo
 }
 
 /// <summary>
-/// Polls the radio over CAT with a fixed set of read-only queries. Nothing from the
-/// network reaches the serial port, so this class cannot key or retune the radio.
+/// Owns the radio's CAT port. Polls status, and offers network clients a few typed
+/// operations: read or set VFO A and the mode. No raw client text reaches the radio,
+/// and nothing here sends a command that transmits.
 /// </summary>
-internal sealed class CatMonitor : BackgroundService
+internal sealed class CatLink : BackgroundService
 {
+    // FTdx101D receive range.
+    private const long MinimumHertz = 30_000;
+    private const long MaximumHertz = 75_000_000;
+
     private readonly ServerSettings _settings;
-    private readonly ILogger<CatMonitor> _logger;
+    private readonly ILogger<CatLink> _logger;
     private volatile RadioStatus _status = RadioStatus.Off;
+    private readonly Lock _portLock = new();
+    private SerialPort? _port;
     private double _lastReplyMs;
 
-    public CatMonitor(ServerSettings settings, ILogger<CatMonitor> logger)
+    public CatLink(ServerSettings settings, ILogger<CatLink> logger)
     {
         _settings = settings;
         _logger = logger;
     }
 
     public RadioStatus Status => _status;
+
+    /// <summary>Returns false when the radio doesn't answer.</summary>
+    public bool TryGetFrequency(out long hertz)
+    {
+        long value = 0;
+        bool answered = TryUsePort(port => value = ReadNumber(port, "FA"));
+        hertz = value;
+        return answered;
+    }
+
+    /// <summary>Sets VFO A, then reads it back: the radio sends no reply to a set command.</summary>
+    public bool TrySetFrequency(long hertz)
+    {
+        if (hertz is < MinimumHertz or > MaximumHertz)
+        {
+            return false;
+        }
+
+        long actual = 0;
+        return TryUsePort(port =>
+        {
+            port.Write(string.Create(CultureInfo.InvariantCulture, $"FA{hertz:D9};"));
+            actual = ReadNumber(port, "FA");
+        }) && actual == hertz;
+    }
+
+    /// <summary>The mode is the radio's own one-character code, as in the MD command.</summary>
+    public bool TryGetMode(out char code)
+    {
+        char value = '\0';
+        bool answered = TryUsePort(port => value = Query(port, "MD0")[0]);
+        code = value;
+        return answered;
+    }
+
+    public bool TrySetMode(char code)
+    {
+        if (!"123456789ABCDEF".Contains(code))
+        {
+            return false;
+        }
+
+        char actual = '\0';
+        return TryUsePort(port =>
+        {
+            port.Write($"MD0{code};");
+            actual = Query(port, "MD0")[0];
+        }) && actual == code;
+    }
+
+    private bool TryUsePort(Action<SerialPort> action)
+    {
+        lock (_portLock)
+        {
+            if (_port is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                action(_port);
+                return true;
+            }
+            catch (Exception ex) when (ex is TimeoutException or FormatException or IOException or InvalidOperationException)
+            {
+                return false;
+            }
+        }
+    }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -74,23 +151,46 @@ internal sealed class CatMonitor : BackgroundService
             NewLine = ";",
         };
         port.Open();
-        while (!stop.IsCancellationRequested)
+        lock (_portLock)
         {
-            try
-            {
-                long vfoA = ReadNumber(port, "FA");
-                long vfoB = ReadNumber(port, "FB");
-                string mode = ModeName(Query(port, "MD0"));
-                int meter = (int)ReadNumber(port, "SM0");
-                bool transmitting = Query(port, "TX") != "0";
-                _status = new RadioStatus(true, vfoA, vfoB, mode, meter, transmitting, _lastReplyMs);
-            }
-            catch (Exception ex) when (ex is TimeoutException or FormatException)
-            {
-                _status = RadioStatus.Off;
-            }
+            _port = port;
+        }
 
-            stop.WaitHandle.WaitOne(100);
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                lock (_portLock)
+                {
+                    _status = ReadStatus(port);
+                }
+
+                stop.WaitHandle.WaitOne(100);
+            }
+        }
+        finally
+        {
+            lock (_portLock)
+            {
+                _port = null;
+            }
+        }
+    }
+
+    private RadioStatus ReadStatus(SerialPort port)
+    {
+        try
+        {
+            long vfoA = ReadNumber(port, "FA");
+            long vfoB = ReadNumber(port, "FB");
+            string mode = ModeName(Query(port, "MD0"));
+            int meter = (int)ReadNumber(port, "SM0");
+            bool transmitting = Query(port, "TX") != "0";
+            return new RadioStatus(true, vfoA, vfoB, mode, meter, transmitting, _lastReplyMs);
+        }
+        catch (Exception ex) when (ex is TimeoutException or FormatException)
+        {
+            return RadioStatus.Off;
         }
     }
 
@@ -123,7 +223,7 @@ internal sealed class CatMonitor : BackgroundService
         port.Write(command + ";");
         string reply = port.ReadLine();
         milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        return reply.StartsWith(command, StringComparison.Ordinal)
+        return reply.Length > command.Length && reply.StartsWith(command, StringComparison.Ordinal)
             ? reply[command.Length..]
             : throw new FormatException($"Unexpected reply to {command}: {reply}");
     }
