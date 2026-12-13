@@ -29,6 +29,13 @@ First run on Windows (laptop, Wi-Fi, a TV streaming in the same room, 60 ms buff
 
 The client's own records (laptop, Bluetooth headset off, 60 ms buffer) showed quiet spells of minutes with no pause over 46 ms, then a burst: 267 ms at 15:00:55, and a run of 58 to 170 ms over about 2 s at 15:01:07. Sound card waits never passed 22 ms. Bluetooth is therefore not the only cause. Pings are a poor guide here: they got worse when no audio was flowing.
 
+Further tests on the laptop, 2026-12-13:
+
+- Bursts came about every 2 minutes, whether Windows Wi-Fi scanning was on (longest pause 318 ms) or off (274 ms). Results from 15:21 to 15:30 are discarded because a faulty test on the Pi disturbed the network.
+- Roaming on the mesh was already off for the laptop.
+- During its worst burst in an 8-minute run (290 ms), the main access point answered in 1 ms and its two Wi-Fi-linked satellites in 10 ms. The pauses therefore look specific to the laptop.
+- A 300 ms buffer still gave an occasional gap. Use 500 ms on this laptop.
+
 The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
 ## Open questions
