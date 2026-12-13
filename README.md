@@ -38,6 +38,8 @@ dotnet build host/ScuLan101.slnx
 dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contained false
 ```
 
+**Receive-only test server (on the Pi):** set the variables below, run `ScuLan101.Server`, then open `http://<Pi address>:8080` in a browser on the LAN. There is no login, so don't expose the port to the internet.
+
 **Firmware:** see [firmware/pico2w/README.md](firmware/pico2w/README.md).
 
 ## Environment variables
@@ -61,6 +63,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
 | `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link, e.g. `/dev/ttyACM0` |
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
+| `SCULAN101_WEB_PORT` | `8080` | Port of the receive-only test page (live frequency, meter and receive audio) |
 
 ## Coding conventions
 

@@ -1,10 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Needed by the generated ALSA interop code -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ScuLan101.Server</RootNamespace>
     <RuntimeIdentifiers>linux-arm64;win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
     <ProjectReference Include="..\ScuLan101.Protocol\ScuLan101.Protocol.csproj" />
   </ItemGroup>
 </Project>
