@@ -12,8 +12,16 @@ Status: receive audio confirmed on the FTdx101D (2026-12-13). Transmit audio not
 - Receive: 48 kHz, 16-bit, stereo (44.1 kHz and lower rates are also offered). Transmit side: 32, 44.1 or 48 kHz, 16-bit.
 - ALSA offers no receive volume control for this device; only the transmit (playback) side has one.
 - FT8 audio arrived on the left channel at about -21 dBFS. The right channel was close to silent at first, and later the same day carried audio at about -34 dBFS.
-- Bare ALSA capture with 5 ms periods and a 20 ms buffer ran for 5 minutes with no overruns. The .NET server had one overrun in 2 minutes with a 20 ms buffer, so it uses a 200 ms buffer. Periods stay at 5 ms, so this adds no delay in normal running. With that change it streamed for 30 minutes (359,955 blocks) with no overruns or lost blocks, to a test client on the Pi itself. Across Wi-Fi to a browser on the shack PC, no blocks were lost, but there were 4 short playback gaps, each paired with a skip. The likely cause is brief Wi-Fi or browser stalls longer than the page's 80 ms buffer; retest on Ethernet to confirm.
+- Bare ALSA capture with 5 ms periods and a 20 ms buffer ran for 5 minutes with no overruns. The .NET server had one overrun in 2 minutes with a 20 ms buffer, so it uses a 200 ms buffer. Periods stay at 5 ms, so this adds no delay in normal running. With that change it streamed for 30 minutes (359,955 blocks) with no overruns or lost blocks, to a test client on the Pi itself. To a browser on the shack PC, no blocks were lost on either Wi-Fi (4 gaps, 4 skips) or Ethernet (3 gaps, 2 skips). Martin saw the gaps line up with activity on the PC, such as starting another program, so they point to the browser: the test page schedules sound on the page's main thread with only 80 ms in hand. Run lengths weren't matched, so the counts don't compare the two networks.
 - WSJT-X on the shack PC decoded a full 20 m FT8 band from this stream (Pi, Wi-Fi, browser, Voicemeeter). Most DT values were 0.2 to 0.8 s. DT also includes clock errors at both ends, so it is not a direct latency measurement.
+
+## Windows client buffer
+
+`JitterBuffer` holds a set amount of audio (60 ms by default) and plays up to 0.05% fast or slow to follow the difference between the radio's and the PC's sound clocks. Checked on the Pi, not yet on Windows:
+
+- Simulated clock errors of +/-100 ppm for 20 minutes: no gaps.
+- Simulated 40 ms network pauses every 10 s: no gaps. A 150 ms pause gives one gap and recovers.
+- Live audio from the server for 90 s: no gaps or lost blocks, with at least 15 ms to spare.
 
 ## Open questions
 

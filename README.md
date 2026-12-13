@@ -24,6 +24,7 @@ firmware/pico2w/        Pico 2W firmware (CMake, Pico SDK)
 host/                   .NET solution for the Pi 4B
   ScuLan101.slnx
   src/ScuLan101.Protocol  SCU-LAN10-compatible protocol library
+  src/ScuLan101.Client    Windows receive-audio client
   src/ScuLan101.Server    Server app: merges spectrum, CAT and audio, serves clients
 docs/                   Protocol, ACC spectrum, CAT and audio notes; ROADMAP.md
 tools/                  Helper scripts (capture, deploy) as they appear
@@ -39,6 +40,8 @@ dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contai
 ```
 
 **Receive-only test server (on the Pi):** set the variables below, run `ScuLan101.Server`, then open `http://<Pi address>:8080` in a browser on the LAN. There is no login, so don't expose the port to the internet.
+
+**Receive-audio client (on Windows):** double-click `tools/run-client.cmd`, which builds and starts `ScuLan101.Client`. Needs the .NET 10 SDK.
 
 **Firmware:** see [firmware/pico2w/README.md](firmware/pico2w/README.md).
 
@@ -65,6 +68,14 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
 | `SCULAN101_WEB_PORT` | `8080` | Port of the receive-only test page (live frequency, meter and receive audio) |
 | `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl". Transmit is refused |
+
+**Windows PC (receive-audio client)**: read by `ScuLan101.Client`. Its window saves them for you as Windows user variables, so there's normally no need to set them by hand.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `SCULAN101_SERVER` | (none) | Address and web port of the Pi, e.g. `<Pi address>:8080` |
+| `SCULAN101_OUTPUT_DEVICE` | Windows default | Name of the sound output to play through |
+| `SCULAN101_BUFFER_MS` | `60` | Audio held ready to cover pauses, 20 to 500 ms |
 
 ## Coding conventions
 

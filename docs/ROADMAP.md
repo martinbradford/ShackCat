@@ -34,6 +34,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Spectrum input from the Pico
 - [x] Receive-only test server: live status and receive audio on a web page
 - [x] Network CAT for WSJT-X (Hamlib rigctl): VFO A frequency and mode, transmit refused
+- [ ] Windows receive-audio client: written and compiled, not yet run on Windows
 - [ ] CAT passthrough over USB serial
 - [ ] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
