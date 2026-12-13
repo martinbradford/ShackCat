@@ -1,6 +1,6 @@
 # Transmit
 
-Status: tested on the FTdx101D at 5 W into a dummy load (2026-12-13), with tones made on the Pi. Not yet tested from WSJT-X on Windows.
+Status: tested on the FTdx101D at 5 W into a dummy load (2026-12-13), first with tones made on the Pi, then with WSJT-X's Tune on the shack PC. A full FT8 transmission is still to be tested.
 
 ## How it works
 
@@ -54,6 +54,12 @@ These used the Pi's playback volume for the radio at -20 dB. The ALC starts to a
 | Server killed while transmitting | about 0.15 s |
 
 The time limit, power change, mode change, second program, second computer, unanswering radio and refused release were tested only against a simulated radio.
+
+The time limit has since stopped two WSJT-X Tune transmissions on the real radio at 15 s.
+
+From WSJT-X on the shack PC (wired, virtual cable, 60 ms buffer), an audio peak of 6% of full scale gave power 24 and ALC 3. At 31%, ALC was 56.
+
+The first WSJT-X transmissions broke up: the audio thread waited for a lock that was held while the radio answered CAT, for longer than the sound device's 40 ms buffer. `TransmitControl.Keyed` is now read without the lock. Afterwards, 15 s of Tune recorded through the radio's monitor was one unbroken tone, with no gaps or underruns. A simulated radio must answer as slowly as the real one (about 5 ms) to show this kind of fault.
 
 - The power setting is separate for each mode: DATA-U read 10 W when AM read 5 W.
 - The Pi leaves the power at the limit afterwards. It doesn't restore the earlier setting.
