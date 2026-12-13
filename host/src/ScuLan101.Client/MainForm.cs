@@ -475,9 +475,11 @@ internal sealed class MainForm : Form
             return;
         }
 
+        double peak = _sender.TakePeak();
+        string sound = peak > 0 ? $"cable level {20 * Math.Log10(peak):F0} dB" : "no sound from the cable";
         _transmit.Text = status.Radio?.Meters is TransmitMeters meters
-            ? $"TRANSMITTING, power {meters.Power}, ALC {meters.Alc}, SWR {meters.Swr} (each out of 255)"
-            : $"{_sender.State}, limit {transmit.MaximumWatts} W and {transmit.MaximumSeconds} s\nLast: {transmit.LastEvent}";
+            ? $"TRANSMITTING, {sound}\nPower {meters.Power}, ALC {meters.Alc}, SWR {meters.Swr} (each out of 255)"
+            : $"{_sender.State}, {sound}\nLimit {transmit.MaximumWatts} W and {transmit.MaximumSeconds} s\nLast: {transmit.LastEvent}";
     }
 
     private sealed record ServerStatus(RadioStatus? Radio, TransmitStatus? Transmit);

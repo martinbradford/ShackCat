@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
 
 namespace ScuLan101.Client;
@@ -32,6 +33,7 @@ internal sealed class AudioSender
 
     private byte[] _block = new byte[HeaderBytes + AudioBytes];
     private int _filled;
+    private int _peak;
     private uint _sequence;
     private volatile string _state = "Connecting";
 
@@ -42,9 +44,22 @@ internal sealed class AudioSender
 
     public string State => _state;
 
+    /// <summary>The loudest sample heard since the last call, from 0 to 1.</summary>
+    public double TakePeak()
+    {
+        return Interlocked.Exchange(ref _peak, 0) / 32768.0;
+    }
+
     /// <summary>Takes 48 kHz, 16-bit stereo audio in pieces of any size, from one thread.</summary>
     public void Write(ReadOnlySpan<byte> audio)
     {
+        int peak = Volatile.Read(ref _peak);
+        foreach (short sample in MemoryMarshal.Cast<byte, short>(audio))
+        {
+            peak = Math.Max(peak, Math.Abs((int)sample));
+        }
+
+        Volatile.Write(ref _peak, peak);
         while (audio.Length > 0)
         {
             int count = Math.Min(audio.Length, AudioBytes - _filled);
@@ -114,7 +129,7 @@ internal sealed class AudioSender
                 }
 
                 arrival = _blocks.Reader.WaitToReadAsync(stop).AsTask();
-                _state = "Sending";
+                _state = "Receiving from the cable";
                 continue;
             }
 
@@ -131,7 +146,7 @@ internal sealed class AudioSender
                 await SendBlockAsync(socket, silence, timeout).ConfigureAwait(false);
             }
 
-            _state = "Ready, nothing is playing into the cable";
+            _state = "Ready, the cable is idle";
         }
     }
 
