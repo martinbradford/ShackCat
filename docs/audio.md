@@ -1,6 +1,6 @@
 # USB audio
 
-Status: receive audio confirmed on the FTdx101D (2026-12-13). Transmit audio not tested.
+Status: receive audio confirmed on the FTdx101D (2026-12-13). Transmit audio confirmed from the Pi; see [transmit.md](transmit.md).
 
 ## Sources
 

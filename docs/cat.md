@@ -23,7 +23,7 @@ Raw Yaesu CAT is to be the main way programs control the radio, at Martin's requ
 
 `RigctlServer` speaks the part of Hamlib's rigctld protocol needed for VFO A frequency and mode, on `SCULAN101_RIGCTL_PORT` (default 4532). In WSJT-X choose the rig **Hamlib NET rigctl** and enter `<Pi address>:4532` as the network server.
 
-- **Transmit is refused**: `T 1` gets an error, and no transmit command exists in the code. Split is refused too.
+- Transmit requests go to `TransmitControl`, which refuses them unless transmit is unlocked and every check passes ([transmit.md](transmit.md)). Split is refused.
 - There is no login: anyone on the LAN can tune the radio. Don't expose the port to the internet.
 - Works with WSJT-X 3.1.0 (improved PLUS edition) on the laptop, 2026-12-13: it set the radio to 14.074000 MHz and DATA-U.
 - Tested with Hamlib 4.6.2's `rigctl`: read and set frequency and mode, and refusal of transmit.
@@ -32,4 +32,3 @@ Raw Yaesu CAT is to be the main way programs control the radio, at Martin's requ
 ## Open questions
 
 - Which settings 101Cats expects from a network CAT connection.
-- How network clients should be stopped from keying the radio by accident, and how PTT is dropped if a client disappears.

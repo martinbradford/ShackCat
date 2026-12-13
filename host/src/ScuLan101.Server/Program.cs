@@ -1,14 +1,18 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Channels;
+using ScuLan101.Protocol;
 
 namespace ScuLan101.Server;
 
 /// <summary>
 /// Serves a test page with the radio's live status and receive audio, and a Hamlib
-/// rigctl connection for programs such as WSJT-X. Transmit is blocked. Still to come:
-/// the SCU-LAN10 protocol, transmit audio, and spectrum frames from the Pico 2W.
+/// rigctl connection for programs such as WSJT-X. Transmit is locked off by default; see
+/// <see cref="TransmitControl"/>. Still to come: the SCU-LAN10 protocol, raw CAT over the
+/// network, and spectrum frames from the Pico 2W.
 /// </summary>
 internal static class Program
 {
@@ -23,16 +27,32 @@ internal static class Program
         builder.Services.AddSingleton<CatLink>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AudioCapture>());
         builder.Services.AddHostedService(services => services.GetRequiredService<CatLink>());
+
+        // Services stop in reverse order, so TransmitControl unkeys while CatLink still works.
+        builder.Services.AddSingleton<TransmitControl>();
+        builder.Services.AddSingleton<TransmitAudio>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<TransmitControl>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<TransmitAudio>());
         builder.Services.AddHostedService<RigctlServer>();
 
         WebApplication app = builder.Build();
         app.UseWebSockets();
         app.MapGet("/", () => Results.Content(TestPage.Html, "text/html; charset=utf-8"));
-        app.MapGet("/status", (AudioCapture audio, CatLink cat) => Results.Json(new
+        app.MapGet("/status", (AudioCapture audio, CatLink cat, TransmitControl transmit, TransmitAudio transmitAudio) => Results.Json(new
         {
             radio = cat.Status,
             audio = new { running = audio.Running, blocks = audio.Blocks, overruns = audio.Overruns },
+            transmit = transmit.Describe(),
+            transmitAudio = transmitAudio.Describe(),
         }));
+
+        // Stopping is always allowed, from anywhere on the network.
+        app.MapPost("/transmit/stop", (TransmitControl transmit) =>
+        {
+            transmit.StopByHand();
+            return Results.Ok();
+        });
+        app.Map("/transmit-audio", ReceiveTransmitAudioAsync);
         app.Map("/audio", SendAudioAsync);
         app.Run();
     }
@@ -40,12 +60,8 @@ internal static class Program
     private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, IHostApplicationLifetime lifetime,
         ILoggerFactory loggers)
     {
-        // Browsers let any web site open a WebSocket, so accept only our own page.
-        string? origin = context.Request.Headers.Origin;
-        bool foreignPage = origin is not null && origin != $"{context.Request.Scheme}://{context.Request.Host}";
-        if (!context.WebSockets.IsWebSocketRequest || foreignPage)
+        if (!IsAcceptable(context))
         {
-            context.Response.StatusCode = foreignPage ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest;
             return;
         }
 
@@ -73,6 +89,74 @@ internal static class Program
         finally
         {
             audio.Unsubscribe(id);
+        }
+    }
+
+    /// <summary>Browsers let any web site open a WebSocket, so accept only our own page.</summary>
+    private static bool IsAcceptable(HttpContext context)
+    {
+        string? origin = context.Request.Headers.Origin;
+        bool foreignPage = origin is not null && origin != $"{context.Request.Scheme}://{context.Request.Host}";
+        if (context.WebSockets.IsWebSocketRequest && !foreignPage)
+        {
+            return true;
+        }
+
+        context.Response.StatusCode = foreignPage ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest;
+        return false;
+    }
+
+    private static async Task ReceiveTransmitAudioAsync(HttpContext context, TransmitAudio audio, TransmitControl control,
+        IHostApplicationLifetime lifetime)
+    {
+        if (!IsAcceptable(context))
+        {
+            return;
+        }
+
+        Guid id = Guid.NewGuid();
+        int bufferMs = int.TryParse(context.Request.Query["bufferMs"], out int asked) ? Math.Clamp(asked, 20, 500) : 100;
+        if (audio.Connect(id, bufferMs) is not JitterBuffer buffer)
+        {
+            // Locked, or another computer is already connected.
+            context.Response.StatusCode = control.Enabled ? StatusCodes.Status409Conflict : StatusCodes.Status423Locked;
+            return;
+        }
+
+        try
+        {
+            using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
+            using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(
+                context.RequestAborted, lifetime.ApplicationStopping);
+            control.AudioStarted(context.Connection.RemoteIpAddress);
+            byte[] block = new byte[8192];
+            while (true)
+            {
+                ValueWebSocketReceiveResult result = await socket.ReceiveAsync(block.AsMemory(), stop.Token);
+                if (result.MessageType != WebSocketMessageType.Binary)
+                {
+                    break;
+                }
+
+                // A block is a sequence number and whole stereo frames, in one piece.
+                if (!result.EndOfMessage || result.Count <= sizeof(uint) || result.Count % 4 != 0)
+                {
+                    break;
+                }
+
+                buffer.Write(BinaryPrimitives.ReadUInt32LittleEndian(block),
+                    MemoryMarshal.Cast<byte, short>(block.AsSpan(sizeof(uint), result.Count - sizeof(uint))));
+                control.AudioArrived();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // The client went away, or the server is stopping.
+        }
+        finally
+        {
+            control.AudioEnded();
+            audio.Disconnect(id);
         }
     }
 

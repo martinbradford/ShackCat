@@ -2,21 +2,30 @@ using System.Globalization;
 using System.Net.Http.Json;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using ScuLan101.Protocol;
 
 namespace ScuLan101.Client;
 
-/// <summary>Receive only: plays the radio's audio from the Pi and shows how the link is doing.</summary>
+/// <summary>
+/// Plays the radio's audio from the Pi, shows how the link is doing, and can send transmit
+/// audio from a virtual cable. Sending is off each time the program starts.
+/// </summary>
 internal sealed class MainForm : Form
 {
     private const string DefaultOutput = "Windows default output";
+    private const string NoInput = "Not chosen";
     private const int SoundCardMs = 20;
 
     private readonly TextBox _server = new() { PlaceholderText = "Pi address:8080" };
     private readonly ComboBox _output = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _input = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _channel = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _bufferMs = new() { Minimum = 20, Maximum = 500, Increment = 10 };
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
+    private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
+    private readonly Button _stopTransmit = new() { Text = "Stop transmitting", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
+    private readonly Label _transmit = new() { Text = "Off", AutoSize = true };
     private readonly Label _frequency = new() { Text = "--", AutoSize = true };
     private readonly Label _radio = new() { Text = "Stopped", AutoSize = true };
     private readonly Label _link = new() { Text = "--", AutoSize = true };
@@ -32,13 +41,16 @@ internal sealed class MainForm : Form
     private AudioReceiver? _receiver;
     private PlaybackSource? _source;
     private WasapiOut? _player;
+    private WasapiCapture? _capture;
+    private AudioSender? _sender;
+    private CancellationTokenSource? _stopSending;
     private CancellationTokenSource? _stop;
     private DateTime _startedUtc;
     private bool _askingStatus;
 
     public MainForm()
     {
-        Text = "SCU-LAN101 receive audio";
+        Text = "SCU-LAN101 audio";
         Font = new Font("Segoe UI", 10F);
         _frequency.Font = new Font("Segoe UI", 22F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -49,7 +61,7 @@ internal sealed class MainForm : Form
         Padding = new Padding(12);
 
         FlowLayoutPanel buttons = new() { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-        buttons.Controls.AddRange([_start, _reset]);
+        buttons.Controls.AddRange([_start, _reset, _stopTransmit]);
 
         TableLayoutPanel table = new() { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
         table.Controls.Add(_frequency, 0, 0);
@@ -63,22 +75,31 @@ internal sealed class MainForm : Form
         AddRow(table, "Buffer now", _bufferNow);
         AddRow(table, "Counts", _counts);
         AddRow(table, "Pauses", _pauseText);
+        AddRow(table, "Send from", _input);
+        AddRow(table, "", _send);
+        AddRow(table, "Transmit", _transmit);
         AddRow(table, "", buttons);
         Controls.Add(table);
 
         _server.Width = 340;
         _output.Width = 340;
+        _input.Width = 340;
         _server.Text = _settings.Server;
         _bufferMs.Value = _settings.BufferMs;
         _channel.Items.AddRange([ChannelChoice.Left, ChannelChoice.Right, ChannelChoice.Both]);
         _channel.SelectedIndex = 0;
         LoadOutputs();
+        LoadInputs();
 
         _start.Click += (_, _) => StartOrStop();
         _reset.Click += (_, _) => ResetCounts();
         _channel.SelectedIndexChanged += (_, _) => ApplyChannel();
         _bufferMs.ValueChanged += (_, _) => ApplyBuffer();
         _output.DropDown += (_, _) => LoadOutputs();
+        _input.DropDown += (_, _) => LoadInputs();
+        _input.SelectionChangeCommitted += (_, _) => SaveInput();
+        _send.CheckedChanged += (_, _) => StartOrStopSending();
+        _stopTransmit.Click += async (_, _) => await StopTransmittingAsync();
         _timer.Tick += async (_, _) => await RefreshDisplayAsync();
         FormClosing += (_, _) =>
         {
@@ -122,6 +143,133 @@ internal sealed class MainForm : Form
         }
 
         _output.SelectedIndex = Math.Max(0, _output.Items.IndexOf(wanted));
+    }
+
+    private void LoadInputs()
+    {
+        string wanted = _input.SelectedItem as string ?? _settings.TransmitInput;
+        _input.Items.Clear();
+
+        // No default here: that could be a microphone.
+        _input.Items.Add(NoInput);
+        using MMDeviceEnumerator devices = new();
+        foreach (MMDevice device in devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+        {
+            using (device)
+            {
+                _input.Items.Add(device.FriendlyName);
+            }
+        }
+
+        _input.SelectedIndex = Math.Max(0, _input.Items.IndexOf(wanted));
+    }
+
+    private static MMDevice? FindInput(string name)
+    {
+        using MMDeviceEnumerator devices = new();
+        foreach (MMDevice device in devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+        {
+            if (device.FriendlyName == name)
+            {
+                return device;
+            }
+
+            device.Dispose();
+        }
+
+        return null;
+    }
+
+    private void SaveInput()
+    {
+        _settings.TransmitInput = _input.SelectedIndex > 0 ? (string)_input.SelectedItem! : "";
+        _settings.Save();
+    }
+
+    private void StartOrStopSending()
+    {
+        if (!_send.Checked)
+        {
+            StopSending();
+            return;
+        }
+
+        try
+        {
+            StartSending();
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            _send.Checked = false;
+            _transmit.Text = $"Couldn't open the sound input: {ex.Message}";
+        }
+    }
+
+    private void StartSending()
+    {
+        MMDevice? device = _input.SelectedIndex > 0 ? FindInput((string)_input.SelectedItem!) : null;
+        if (device is null)
+        {
+            _send.Checked = false;
+            _transmit.Text = "Choose what to send from first";
+            return;
+        }
+
+        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value);
+        WasapiCapture capture = new(device, true, SoundCardMs)
+        {
+            WaveFormat = new WaveFormat(JitterBuffer.SampleRate, 16, 2),
+        };
+        _capture = capture;
+        _sender = sender;
+        capture.DataAvailable += (_, e) => sender.Write(e.Buffer.AsSpan(0, e.BytesRecorded));
+        capture.RecordingStopped += (_, _) =>
+        {
+            // Also raised by our own Stop, when there's nothing to report.
+            if (capture == _capture)
+            {
+                _send.Checked = false;
+                _transmit.Text = "The sound input stopped";
+            }
+        };
+        capture.StartRecording();
+        _stopSending = new CancellationTokenSource();
+        CancellationToken token = _stopSending.Token;
+        _ = Task.Run(() => sender.RunAsync(token));
+        _input.Enabled = false;
+    }
+
+    private void StopSending()
+    {
+        // Ending the stream makes the Pi stop transmitting.
+        _stopSending?.Cancel();
+        _stopSending = null;
+        _sender = null;
+        WasapiCapture? capture = _capture;
+        _capture = null;
+        capture?.Dispose();
+        _input.Enabled = true;
+        _transmit.Text = "Off";
+    }
+
+    private async Task StopTransmittingAsync()
+    {
+        _send.Checked = false;
+        if (!TryReadServer(_server.Text, out string server))
+        {
+            return;
+        }
+
+        try
+        {
+            using HttpResponseMessage response = await _http.PostAsync($"http://{server}/transmit/stop", null);
+            response.EnsureSuccessStatusCode();
+            _transmit.Text = "Stopped";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ObjectDisposedException)
+        {
+            _transmit.Text = "THE PI DIDN'T ANSWER: check the radio";
+        }
     }
 
     private static MMDevice FindOutput(string name)
@@ -208,6 +356,7 @@ internal sealed class MainForm : Form
         _start.Text = "Stop";
         _server.Enabled = false;
         _output.Enabled = false;
+        _send.Enabled = true;
         _timer.Start();
     }
 
@@ -223,6 +372,8 @@ internal sealed class MainForm : Form
     private void StopAudio(string reason)
     {
         _timer.Stop();
+        _send.Checked = false;
+        _send.Enabled = false;
         WasapiOut? player = _player;
         _player = null;
         player?.Dispose();
@@ -294,6 +445,7 @@ internal sealed class MainForm : Form
             if (_player is not null)
             {
                 ShowRadio(status?.Radio);
+                ShowTransmit(status);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or ObjectDisposedException)
@@ -316,7 +468,23 @@ internal sealed class MainForm : Form
         _radio.Text = on ? $"On, {radio!.Mode}, {(radio.Transmitting ? "transmitting" : "receiving")}" : "No CAT reply: is the radio switched on?";
     }
 
-    private sealed record ServerStatus(RadioStatus? Radio);
+    private void ShowTransmit(ServerStatus? status)
+    {
+        if (_sender is null || status?.Transmit is not TransmitStatus transmit)
+        {
+            return;
+        }
 
-    private sealed record RadioStatus(bool RadioOn, long VfoA, string Mode, bool Transmitting);
+        _transmit.Text = status.Radio?.Meters is TransmitMeters meters
+            ? $"TRANSMITTING, power {meters.Power}, ALC {meters.Alc}, SWR {meters.Swr} (each out of 255)"
+            : $"{_sender.State}, limit {transmit.MaximumWatts} W and {transmit.MaximumSeconds} s\nLast: {transmit.LastEvent}";
+    }
+
+    private sealed record ServerStatus(RadioStatus? Radio, TransmitStatus? Transmit);
+
+    private sealed record TransmitStatus(bool Enabled, int MaximumWatts, int MaximumSeconds, string LastEvent);
+
+    private sealed record TransmitMeters(int Power, int Alc, int Swr);
+
+    private sealed record RadioStatus(bool RadioOn, long VfoA, string Mode, bool Transmitting, TransmitMeters? Meters);
 }

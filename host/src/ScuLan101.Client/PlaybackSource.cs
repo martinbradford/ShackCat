@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.Wave;
+using ScuLan101.Protocol;
 
 namespace ScuLan101.Client;
 

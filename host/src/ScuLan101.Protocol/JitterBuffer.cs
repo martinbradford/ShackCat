@@ -1,7 +1,7 @@
-namespace ScuLan101.Client;
+namespace ScuLan101.Protocol;
 
 /// <summary>A snapshot of how the buffer is doing. Times are in milliseconds.</summary>
-internal readonly record struct BufferStats(
+public readonly record struct BufferStats(
     double LevelMs, double LowestMs, long BlocksLost, long Gaps, long Skips, double DriftPpm, bool Playing);
 
 /// <summary>
@@ -13,7 +13,7 @@ internal readonly record struct BufferStats(
 /// The radio's sound clock and the PC's never match exactly, so the buffer would slowly
 /// fill or drain. Read plays very slightly fast or slow (at most 0.05%) to hold the level.
 /// </remarks>
-internal sealed class JitterBuffer
+public sealed class JitterBuffer
 {
     public const int SampleRate = 48000;
     private const int Channels = 2;

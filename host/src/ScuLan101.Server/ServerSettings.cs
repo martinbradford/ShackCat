@@ -14,6 +14,13 @@ internal sealed class ServerSettings
     public int WebPort { get; init; }
     public int RigctlPort { get; init; }
 
+    /// <summary>The master transmit lock. Transmit stays off unless this is exactly "1".</summary>
+    public bool TransmitEnabled { get; init; }
+
+    public string? TransmitAudioDevice { get; init; }
+    public int TransmitMaximumWatts { get; init; }
+    public int TransmitMaximumSeconds { get; init; }
+
     public static ServerSettings FromEnvironment()
     {
         return new ServerSettings
@@ -25,6 +32,10 @@ internal sealed class ServerSettings
             ListenPort = ReadInt("SCULAN101_LISTEN_PORT", 0),
             WebPort = ReadInt("SCULAN101_WEB_PORT", 8080),
             RigctlPort = ReadInt("SCULAN101_RIGCTL_PORT", 4532),
+            TransmitEnabled = ReadString("SCULAN101_TX_ENABLE") == "1",
+            TransmitAudioDevice = ReadString("SCULAN101_TX_AUDIO_DEVICE") ?? ReadString("SCULAN101_AUDIO_DEVICE"),
+            TransmitMaximumWatts = Math.Clamp(ReadInt("SCULAN101_TX_MAX_WATTS", 5), 5, 100),
+            TransmitMaximumSeconds = Math.Clamp(ReadInt("SCULAN101_TX_MAX_SECONDS", 15), 1, 120),
         };
     }
 

@@ -4,16 +4,20 @@ using System.IO.Ports;
 
 namespace ScuLan101.Server;
 
+/// <summary>The radio's transmit meters, each from 0 to 255 as CAT reports them.</summary>
+internal sealed record TransmitMeters(int Power, int Alc, int Swr);
+
 /// <summary>What the radio last reported. RadioOn is false when CAT goes unanswered.</summary>
-internal sealed record RadioStatus(bool RadioOn, long VfoA, long VfoB, string Mode, int Meter, bool Transmitting, double ReplyMs)
+internal sealed record RadioStatus(bool RadioOn, long VfoA, long VfoB, string Mode, int Meter, bool Transmitting, double ReplyMs, int PowerWatts,
+    TransmitMeters? Meters)
 {
-    public static readonly RadioStatus Off = new(false, 0, 0, "", 0, false, 0);
+    public static readonly RadioStatus Off = new(false, 0, 0, "", 0, false, 0, 0, null);
 }
 
 /// <summary>
 /// Owns the radio's CAT port. Polls status, and offers network clients a few typed
-/// operations: read or set VFO A and the mode. No raw client text reaches the radio,
-/// and nothing here sends a command that transmits.
+/// operations: read or set VFO A and the mode. No raw client text reaches the radio.
+/// Only <see cref="TransmitControl"/> may call <see cref="TryKey"/>.
 /// </summary>
 internal sealed class CatLink : BackgroundService
 {
@@ -27,6 +31,7 @@ internal sealed class CatLink : BackgroundService
     private readonly Lock _portLock = new();
     private SerialPort? _port;
     private double _lastReplyMs;
+    private bool _keyed;
 
     public CatLink(ServerSettings settings, ILogger<CatLink> logger)
     {
@@ -83,6 +88,80 @@ internal sealed class CatLink : BackgroundService
             port.Write($"MD0{code};");
             actual = Query(port, "MD0")[0];
         }) && actual == code;
+    }
+
+    /// <summary>
+    /// Limits the power, checks that the limit was accepted, then keys the radio. Returns
+    /// null when it is transmitting, or the reason it isn't. A failure always unkeys.
+    /// </summary>
+    public string? TryKey(int maximumWatts)
+    {
+        string? problem = "the radio didn't answer";
+        bool answered = TryUsePort(port =>
+        {
+            // In the other modes the radio could transmit its microphone.
+            if (Query(port, "MD0") is not ("8" or "C"))
+            {
+                problem = "the radio isn't in DATA-U or DATA-L";
+                return;
+            }
+
+            if (Query(port, "TX") != "0")
+            {
+                problem = "the radio is already transmitting";
+                return;
+            }
+
+            if (ReadNumber(port, "PC") > maximumWatts)
+            {
+                port.Write(string.Create(CultureInfo.InvariantCulture, $"PC{maximumWatts:D3};"));
+                if (ReadNumber(port, "PC") > maximumWatts)
+                {
+                    problem = "the radio didn't accept the power limit";
+                    return;
+                }
+            }
+
+            _keyed = true;
+            port.Write("TX1;");
+            problem = Query(port, "TX") == "1" ? null : "the radio didn't start transmitting";
+        });
+        if ((!answered || problem is not null) && _keyed)
+        {
+            TryUnkey();
+        }
+
+        return answered ? problem : "the radio didn't answer";
+    }
+
+    /// <summary>Returns true once the radio confirms that it isn't keyed over CAT.</summary>
+    public bool TryUnkey()
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            bool released = false;
+            TryUsePort(port =>
+            {
+                port.Write("TX0;");
+                released = Query(port, "TX") != "1";
+            });
+            if (released)
+            {
+                _keyed = false;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the radio is still keyed by us, within the power limit and in a data mode.</summary>
+    public bool IsTransmittingSafely(int maximumWatts)
+    {
+        bool safe = false;
+        return TryUsePort(port => safe = Query(port, "TX") == "1"
+            && ReadNumber(port, "PC") <= maximumWatts
+            && Query(port, "MD0") is "8" or "C") && safe;
     }
 
     private bool TryUsePort(Action<SerialPort> action)
@@ -153,6 +232,8 @@ internal sealed class CatLink : BackgroundService
         port.Open();
         lock (_portLock)
         {
+            // Left keyed by a crash or a lost port: release it before anything else.
+            port.Write("TX0;");
             _port = port;
         }
 
@@ -170,6 +251,11 @@ internal sealed class CatLink : BackgroundService
         }
         finally
         {
+            if (_keyed)
+            {
+                TryUnkey();
+            }
+
             lock (_portLock)
             {
                 _port = null;
@@ -186,7 +272,12 @@ internal sealed class CatLink : BackgroundService
             string mode = ModeName(Query(port, "MD0"));
             int meter = (int)ReadNumber(port, "SM0");
             bool transmitting = Query(port, "TX") != "0";
-            return new RadioStatus(true, vfoA, vfoB, mode, meter, transmitting, _lastReplyMs);
+            double replyMs = _lastReplyMs;
+            int watts = (int)ReadNumber(port, "PC");
+            TransmitMeters? meters = transmitting
+                ? new TransmitMeters(ReadMeter(port, '5'), ReadMeter(port, '4'), ReadMeter(port, '6'))
+                : null;
+            return new RadioStatus(true, vfoA, vfoB, mode, meter, transmitting, replyMs, watts, meters);
         }
         catch (Exception ex) when (ex is TimeoutException or FormatException)
         {
@@ -202,6 +293,13 @@ internal sealed class CatLink : BackgroundService
         {
             throw new InvalidOperationException($"{device} is the Standard (PTT/keying) port, not the Enhanced (CAT) port");
         }
+    }
+
+    /// <summary>The reply holds the reading in its first three digits, then three zeros.</summary>
+    private static int ReadMeter(SerialPort port, char meter)
+    {
+        string reply = QueryRaw(port, $"RM{meter}", out _);
+        return int.Parse(reply.AsSpan(0, Math.Min(3, reply.Length)), NumberStyles.None, CultureInfo.InvariantCulture);
     }
 
     private static long ReadNumber(SerialPort port, string command)

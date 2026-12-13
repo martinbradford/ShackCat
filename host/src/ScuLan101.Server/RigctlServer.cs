@@ -7,7 +7,7 @@ namespace ScuLan101.Server;
 
 /// <summary>
 /// The part of Hamlib's rigctld network protocol that WSJT-X and similar programs need:
-/// VFO A frequency and mode. Requests to transmit are always refused.
+/// VFO A frequency and mode. <see cref="TransmitControl"/> decides on requests to transmit.
 /// </summary>
 internal sealed class RigctlServer : BackgroundService
 {
@@ -26,25 +26,27 @@ internal sealed class RigctlServer : BackgroundService
     ];
 
     // Capabilities in rigctld protocol version 1. 0x1dbf is the set of modes above.
-    // The empty transmit range and ptt_type 0 tell clients that they can't transmit.
-    private const string DumpState =
+    private string DumpState =>
         "1\n2\n0\n" +
         "30000.000000 75000000.000000 0x1dbf -1 -1 0x1 0x0\n0 0 0 0 0 0 0\n" +
+        (_transmit.Enabled ? "1800000.000000 54000000.000000 0x1dbf 5000 100000 0x1 0x0\n" : "") +
         "0 0 0 0 0 0 0\n" +
         "0x1dbf 1\n0 0\n" +
         "0x1dbf 3000\n0 0\n" +
         "0\n0\n0\n0\n0\n0\n0x0\n0x0\n0x0\n0x0\n0x0\n0x0\n" +
-        "vfo_ops=0x0\nptt_type=0x0\ntargetable_vfo=0x0\n" +
+        $"vfo_ops=0x0\nptt_type={(_transmit.Enabled ? "0x1" : "0x0")}\ntargetable_vfo=0x0\n" +
         "has_set_vfo=1\nhas_get_vfo=1\nhas_set_freq=1\nhas_get_freq=1\ntimeout=1000\ndone\n";
 
     private readonly int _listenPort;
     private readonly CatLink _cat;
+    private readonly TransmitControl _transmit;
     private readonly ILogger<RigctlServer> _logger;
 
-    public RigctlServer(ServerSettings settings, CatLink cat, ILogger<RigctlServer> logger)
+    public RigctlServer(ServerSettings settings, CatLink cat, TransmitControl transmit, ILogger<RigctlServer> logger)
     {
         _listenPort = settings.RigctlPort;
         _cat = cat;
+        _transmit = transmit;
         _logger = logger;
     }
 
@@ -62,7 +64,8 @@ internal sealed class RigctlServer : BackgroundService
     private async Task ServeAsync(TcpClient client, CancellationToken stop)
     {
         using TcpClient owned = client;
-        EndPoint? remote = client.Client.RemoteEndPoint;
+        IPEndPoint? remote = client.Client.RemoteEndPoint as IPEndPoint;
+        Guid id = Guid.NewGuid();
         _logger.LogInformation("CAT client connected: {Remote}", remote);
         try
         {
@@ -71,7 +74,7 @@ internal sealed class RigctlServer : BackgroundService
             using StreamReader reader = new(stream, Encoding.ASCII);
             while (await reader.ReadLineAsync(stop) is string line)
             {
-                string? reply = line.Length > MaximumLineLength ? null : Answer(line.Trim());
+                string? reply = line.Length > MaximumLineLength ? null : Answer(line.Trim(), id, remote?.Address);
                 if (reply is null)
                 {
                     break;
@@ -84,12 +87,16 @@ internal sealed class RigctlServer : BackgroundService
         {
             // The client went away, or the server is stopping.
         }
+        finally
+        {
+            _transmit.ReleaseNow(id, "the program that keyed it disconnected");
+        }
 
         _logger.LogInformation("CAT client disconnected: {Remote}", remote);
     }
 
     /// <summary>Returns the reply, or null to hang up.</summary>
-    private string? Answer(string line)
+    private string? Answer(string line, Guid client, IPAddress? remote)
     {
         // A web page can make a browser post to this port, so hang up on anything like HTTP.
         if (line.Contains("HTTP/", StringComparison.OrdinalIgnoreCase))
@@ -123,9 +130,10 @@ internal sealed class RigctlServer : BackgroundService
             case "S" or "\\set_split_vfo":
                 return argument == "0" ? Ok : NotImplemented;
             case "t" or "\\get_ptt":
-                return _cat.Status.Transmitting ? "1\n" : "0\n";
+                // The polled status is up to 100 ms old, too late for a program that has just keyed.
+                return _transmit.Requested || (_cat.Status.Transmitting && !_transmit.Keyed) ? "1\n" : "0\n";
             case "T" or "\\set_ptt":
-                return RefuseTransmit(argument);
+                return SetTransmit(argument, client, remote);
             case "\\chk_vfo":
                 return "0\n";
             case "\\dump_state":
@@ -145,6 +153,7 @@ internal sealed class RigctlServer : BackgroundService
 
     private string SetFrequency(string argument)
     {
+        _transmit.WaitForTail();
         // Hamlib sends hertz with a decimal fraction, such as 14074000.000000.
         if (!double.TryParse(argument, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double hertz)
             || hertz > int.MaxValue)
@@ -157,6 +166,7 @@ internal sealed class RigctlServer : BackgroundService
 
     private string SetMode(string argument)
     {
+        _transmit.WaitForTail();
         foreach ((char code, string name) in Modes)
         {
             if (name == argument)
@@ -168,16 +178,18 @@ internal sealed class RigctlServer : BackgroundService
         return InvalidParameter;
     }
 
-    private string RefuseTransmit(string argument)
+    private string SetTransmit(string argument, Guid client, IPAddress? remote)
     {
-        // "Stop transmitting" is harmless to accept, and the radio was never keyed from here.
-        if (argument == "0")
+        switch (argument)
         {
-            return Ok;
+            case "0":
+                _transmit.Release(client);
+                return Ok;
+            case "1" or "2" or "3":
+                return _transmit.TryKey(client, remote) ? Ok : Rejected;
+            default:
+                return InvalidParameter;
         }
-
-        _logger.LogWarning("Refused a request to transmit.");
-        return Rejected;
     }
 
     private static string ModeName(char code)

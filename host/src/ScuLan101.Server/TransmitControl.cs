@@ -1,0 +1,305 @@
+using System.Diagnostics;
+using System.Net;
+
+namespace ScuLan101.Server;
+
+/// <summary>
+/// The only way to key the radio. Every check here must pass before it transmits, and a
+/// separate watchdog stops it when any of them fails afterwards.
+/// </summary>
+/// <remarks>
+/// The rules: the master lock must be off; live transmit audio must be arriving from the
+/// same computer that asks to key; the radio must be in a data mode, at or below the power
+/// limit; and one transmission can't outlast the time limit. Once stopped by a rule, the
+/// program must release its transmit request before it can try again.
+/// </remarks>
+internal sealed class TransmitControl : BackgroundService
+{
+    private static readonly TimeSpan _tick = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan _radioCheckInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _audioNeededToKey = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan _audioLost = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _longestTail = TimeSpan.FromMilliseconds(700);
+
+    private readonly CatLink _cat;
+    private readonly ILogger<TransmitControl> _logger;
+    private readonly TimeSpan _timeLimit;
+    private readonly int _maximumWatts;
+    private readonly Lock _lock = new();
+
+    private bool _keyed;
+    private bool _mustUnkey;
+    private Guid _owner;
+    private Guid _mustRelease;
+    private long _keyedAt;
+    private long _releaseAt;
+    private long _radioCheckedAt;
+    private IPAddress? _audioFrom;
+    private long _audioAt;
+    private bool _stoppedByHand;
+    private string _lastEvent = "never keyed";
+
+    public TransmitControl(ServerSettings settings, CatLink cat, ILogger<TransmitControl> logger)
+    {
+        _cat = cat;
+        _logger = logger;
+        Enabled = settings.TransmitEnabled;
+        _maximumWatts = settings.TransmitMaximumWatts;
+        _timeLimit = TimeSpan.FromSeconds(settings.TransmitMaximumSeconds);
+    }
+
+    public bool Enabled { get; }
+
+    /// <summary>How much audio is still waiting to be played, so a release can let it finish.</summary>
+    public Func<TimeSpan>? AudioWaiting { get; set; }
+
+    public bool Keyed
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _keyed;
+            }
+        }
+    }
+
+    /// <summary>False from the moment a program releases, although the last audio may still be playing.</summary>
+    public bool Requested
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _keyed && _releaseAt == 0;
+            }
+        }
+    }
+
+    /// <summary>Waits for the last audio of a released transmission, so that retuning can't move it.</summary>
+    public void WaitForTail()
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (Keyed && !Requested && Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
+        {
+            Thread.Sleep(_tick);
+        }
+    }
+
+    public object Describe()
+    {
+        lock (_lock)
+        {
+            return new
+            {
+                enabled = Enabled,
+                keyed = _keyed,
+                audioLive = AudioIsLive(_audioNeededToKey),
+                maximumWatts = _maximumWatts,
+                maximumSeconds = (int)_timeLimit.TotalSeconds,
+                lastEvent = _lastEvent,
+            };
+        }
+    }
+
+    public void AudioStarted(IPAddress? from)
+    {
+        lock (_lock)
+        {
+            _audioFrom = from;
+            _stoppedByHand = false;
+        }
+    }
+
+    public void AudioArrived()
+    {
+        Volatile.Write(ref _audioAt, Stopwatch.GetTimestamp());
+    }
+
+    public void AudioEnded()
+    {
+        lock (_lock)
+        {
+            _audioFrom = null;
+            Stop("the transmit audio disconnected");
+        }
+    }
+
+    public bool TryKey(Guid client, IPAddress? from)
+    {
+        lock (_lock)
+        {
+            if (_keyed && _owner == client)
+            {
+                // Asked again, perhaps while the last of the audio was playing out.
+                _releaseAt = 0;
+                return true;
+            }
+
+            string? problem = WhyNotKey(client, from) ?? _cat.TryKey(_maximumWatts);
+            if (problem is not null)
+            {
+                Note(LogLevel.Warning, $"refused: {problem}");
+                return false;
+            }
+
+            _keyed = true;
+            _owner = client;
+            _keyedAt = _radioCheckedAt = Stopwatch.GetTimestamp();
+            _releaseAt = 0;
+            Note(LogLevel.Information, $"transmitting for {from}, at most {_maximumWatts} W");
+            return true;
+        }
+    }
+
+    /// <summary>The normal end of a transmission: lets audio already received finish playing.</summary>
+    public void Release(Guid client)
+    {
+        lock (_lock)
+        {
+            if (_mustRelease == client)
+            {
+                _mustRelease = Guid.Empty;
+            }
+
+            if (_keyed && _owner == client && _releaseAt == 0)
+            {
+                TimeSpan tail = AudioWaiting?.Invoke() ?? TimeSpan.Zero;
+                tail = tail > _longestTail ? _longestTail : tail;
+                _releaseAt = Stopwatch.GetTimestamp() + (long)(tail.TotalSeconds * Stopwatch.Frequency) + 1;
+            }
+        }
+    }
+
+    public void ReleaseNow(Guid client, string reason)
+    {
+        lock (_lock)
+        {
+            if (_owner == client)
+            {
+                Stop(reason);
+            }
+        }
+    }
+
+    /// <summary>Stops, and stays stopped until the transmit audio is connected afresh.</summary>
+    public void StopByHand()
+    {
+        lock (_lock)
+        {
+            _stoppedByHand = true;
+            Stop("stopped by hand");
+        }
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        return Task.Factory.StartNew(() => Watch(stoppingToken), CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    private void Watch(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            lock (_lock)
+            {
+                if (_mustUnkey)
+                {
+                    Unkey();
+                }
+                else if (_keyed)
+                {
+                    CheckTransmission();
+                }
+            }
+
+            stop.WaitHandle.WaitOne(_tick);
+        }
+
+        lock (_lock)
+        {
+            Stop("the server is stopping");
+        }
+    }
+
+    private void CheckTransmission()
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (_releaseAt != 0 && now >= _releaseAt)
+        {
+            Finish($"finished after {Stopwatch.GetElapsedTime(_keyedAt, now).TotalSeconds:F1} s");
+        }
+        else if (Stopwatch.GetElapsedTime(_keyedAt, now) > _timeLimit)
+        {
+            Stop($"time limit of {_timeLimit.TotalSeconds:F0} s reached");
+        }
+        else if (!AudioIsLive(_audioLost))
+        {
+            Stop("the transmit audio stopped arriving");
+        }
+        else if (Stopwatch.GetElapsedTime(_radioCheckedAt, now) > _radioCheckInterval)
+        {
+            _radioCheckedAt = now;
+            if (!_cat.IsTransmittingSafely(_maximumWatts))
+            {
+                Stop("the radio stopped answering, or its power, mode or transmit state changed");
+            }
+        }
+    }
+
+    private string? WhyNotKey(Guid client, IPAddress? from)
+    {
+        return !Enabled ? "transmit is locked on the Pi"
+            : _mustUnkey ? "the radio hasn't confirmed the last release"
+            : _keyed ? "another program is transmitting"
+            : _stoppedByHand ? "stopped by hand"
+            : _mustRelease == client ? "the last request hasn't been released"
+            : _audioFrom is null || !AudioIsLive(_audioNeededToKey) ? "no transmit audio is arriving"
+            : !_audioFrom.Equals(from) ? "the transmit audio is coming from a different computer"
+            : null;
+    }
+
+    private bool AudioIsLive(TimeSpan limit)
+    {
+        long at = Volatile.Read(ref _audioAt);
+        return _audioFrom is not null && at != 0 && Stopwatch.GetElapsedTime(at) < limit;
+    }
+
+    private void Stop(string reason)
+    {
+        if (_keyed)
+        {
+            _mustRelease = _owner;
+            Finish($"stopped: {reason}");
+        }
+    }
+
+    private void Finish(string outcome)
+    {
+        _keyed = false;
+        _releaseAt = 0;
+        _mustUnkey = true;
+        Note(LogLevel.Information, outcome);
+        Unkey();
+    }
+
+    private void Unkey()
+    {
+        // If the radio doesn't confirm, the watchdog keeps trying.
+        if (_cat.TryUnkey())
+        {
+            _mustUnkey = false;
+        }
+        else
+        {
+            Note(LogLevel.Error, "THE RADIO HAS NOT CONFIRMED THAT IT STOPPED TRANSMITTING");
+        }
+    }
+
+    private void Note(LogLevel level, string text)
+    {
+        _lastEvent = $"{DateTime.Now:HH:mm:ss} {text}";
+        _logger.Log(level, "Transmit {Event}", text);
+    }
+}

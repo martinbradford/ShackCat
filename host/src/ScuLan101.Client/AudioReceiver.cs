@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using ScuLan101.Protocol;
 
 namespace ScuLan101.Client;
 

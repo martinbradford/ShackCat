@@ -33,10 +33,13 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Protocol library: message types and encode/decode, with unit tests
 - [ ] Spectrum input from the Pico
 - [x] Receive-only test server: live status and receive audio on a web page
-- [x] Network CAT for WSJT-X (Hamlib rigctl): VFO A frequency and mode, transmit refused
-- [x] Windows receive-audio client: runs on the laptop over Wi-Fi, feeding WSJT-X
+- [x] Network CAT for WSJT-X (Hamlib rigctl): VFO A frequency and mode, transmit locked by default
+- [x] Transmit audio and keying with safety stops, tested at 5 W into a dummy load ([transmit.md](transmit.md))
+- [ ] Transmit from WSJT-X on Windows through the Pi
+- [x] Windows audio client: runs on the laptop over Wi-Fi, feeding WSJT-X
+- [ ] Self-tuning receive buffer: grow quickly after a long pause, shrink slowly when calm, with limits and a fixed option
 - [ ] Raw Yaesu CAT over the network, as the main CAT path: a TCP connection to the Pi, plus a virtual COM port on Windows (needs a virtual COM port driver). Hamlib stays as an option
-- [ ] Bi-directional audio over USB audio
+- [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
 - [ ] Run as a systemd service; deployment script in `tools/`
 
