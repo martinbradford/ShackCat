@@ -27,7 +27,7 @@ internal sealed class TransmitControl : BackgroundService
     private readonly int _maximumWatts;
     private readonly Lock _lock = new();
 
-    private bool _keyed;
+    private volatile bool _keyed;
     private bool _mustUnkey;
     private Guid _owner;
     private Guid _mustRelease;
@@ -53,16 +53,11 @@ internal sealed class TransmitControl : BackgroundService
     /// <summary>How much audio is still waiting to be played, so a release can let it finish.</summary>
     public Func<TimeSpan>? AudioWaiting { get; set; }
 
-    public bool Keyed
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _keyed;
-            }
-        }
-    }
+    /// <summary>
+    /// Read without the lock: the audio thread needs this every 5 ms, and the lock is held
+    /// while the radio answers, which can take longer than the sound device's buffer lasts.
+    /// </summary>
+    public bool Keyed => _keyed;
 
     /// <summary>False from the moment a program releases, although the last audio may still be playing.</summary>
     public bool Requested
