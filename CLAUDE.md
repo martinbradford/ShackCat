@@ -5,12 +5,19 @@ Standing rules for Claude when working in this repository. Progress lives in [do
 ## Project
 
 SCU-LAN101: a home-grown replacement for the Yaesu SCU-LAN10 network interface for the FTdx101D.
-- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake; board from `PICO_BOARD`: `pico2_w` default, `pico` for a Pico 1 on the bench). Keep the capture path to APIs common to RP2040 and RP2350; CYW43/Wi-Fi code must be conditional. Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B.
+- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake; board from `PICO_BOARD`: `pico2_w` default, `pico` for a Pico 1 on the bench). Keep the capture path to APIs common to RP2040 and RP2350; CYW43/Wi-Fi code must be conditional. Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B. Last phase of the roadmap.
 - `host`: Pi 4B software, **C# / .NET 10**, solution `host/ScuLan101.slnx`.
   - `ScuLan101.Protocol`: SCU-LAN10 protocol library. Keep it **free of I/O** (no sockets, serial, audio, files) so it can be unit-tested on Windows.
   - `ScuLan101.Server`: the executable; owns all hardware and network I/O.
 - `docs`: protocol, ACC spectrum, CAT and audio notes; `ROADMAP.md` tracks progress.
 - `tools`: helper scripts and env templates.
+
+## Objective and priorities
+
+- **Primary objective: reliability.** The point of the project is to own the interface code, fix the SCU-LAN10's intermittent packet drops and audio dropouts, and control latency. Follow the SCU-LAN10 protocol unless there is good reason not to, but never reproduce its flaws for the sake of compatibility.
+- **Two protocol modes, one at a time.** The Pi 4B server offers the original Yaesu (SCU-LAN10) protocol for existing clients such as 101Cats, and a new enhanced protocol where we fix its shortcomings. The mode is selected by configuration; the two never run simultaneously.
+- **Instrument from day one.** Sequence numbers, drop and underrun counters, and logging on every stream, so a drop can be pinned to the radio, the Pi or the network.
+- **Order of work (2026-12-13):** audio and CAT over the radio's USB cable (moved from the SCU-LAN10 to the Pi 4B) come first. Pico/ACC spectrum capture is the last phase; it is proven possible by Colin's work, so it waits until audio performance is acceptable.
 
 ## Prior work: ACC spectrum decoding
 
