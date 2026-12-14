@@ -42,7 +42,9 @@ Tick items as they are finished. Notes and findings go in the linked docs.
   - one client at a time holds transmit and CAT control, with explicit take and release
   - each client can be set to receive only
   - a list of connected clients, with the ability to disconnect one remotely, from the Pi's web page or the controlling client
-- [ ] Consider audio over UDP, with each block repeated in the next packet, so that one lost packet causes no pause
+- [x] Audio over UDP as a second choice of link, each block repeated 20 ms later, so that lost packets cause no pause ([audio.md](audio.md#udp-audio-link))
+- [ ] Compare the UDP link with TCP on the shack PC and on the laptop over 5G
+- [ ] Consider Opus compression for slow links, checking FT8 and WSPR decoding
 - [x] Self-tuning audio buffers, receive and transmit, with a fixed option
 - [ ] Raw Yaesu CAT over the network, as the main CAT path: a TCP connection to the Pi, plus a virtual COM port on Windows (needs a virtual COM port driver). Hamlib stays as an option
 - [x] Bi-directional audio over USB audio

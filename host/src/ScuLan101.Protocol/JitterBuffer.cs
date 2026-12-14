@@ -58,6 +58,7 @@ public sealed class JitterBuffer
     private bool _everPlayed;
     private bool _haveSequence;
     private uint _nextSequence;
+    private readonly HashSet<uint> _missing = [];
     private long _blocksLost;
     private long _gaps;
     private long _skips;
@@ -120,6 +121,7 @@ public sealed class JitterBuffer
         {
             _position = _written;
             _haveSequence = false;
+            _missing.Clear();
             _playing = false;
             _everPlayed = false;
             _starved = false;
@@ -162,6 +164,7 @@ public sealed class JitterBuffer
                 if (missing < int.MaxValue)
                 {
                     _blocksLost += missing;
+                    NoteMissing(missing, frames);
                     AppendSilence((int)Math.Min(missing * (long)frames, MaximumFillFrames));
                 }
             }
@@ -182,6 +185,41 @@ public sealed class JitterBuffer
                     _skips++;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Puts a late block in the place left for it. Returns false if it isn't missing, or if its
+    /// turn to play has passed. Blocks must all be the same size.
+    /// </summary>
+    public bool TryFillMissing(uint sequence, ReadOnlySpan<short> samples)
+    {
+        lock (_lock)
+        {
+            if (!_missing.Remove(sequence))
+            {
+                return false;
+            }
+
+            int frames = samples.Length / Channels;
+            long start = _written - (unchecked(_nextSequence - sequence) * (long)frames);
+
+            // The sound card may be about to blend the next two samples.
+            double late = _position + 2 - start;
+            if (late > 0)
+            {
+                // A larger buffer would have had time for it.
+                NotePause(_smoothedLevel + late - HeadroomFrames);
+                return false;
+            }
+
+            for (int i = 0; i < frames; i++)
+            {
+                Store(start + i, samples[2 * i] / 32768f, samples[(2 * i) + 1] / 32768f);
+            }
+
+            _blocksLost--;
+            return true;
         }
     }
 
@@ -315,12 +353,38 @@ public sealed class JitterBuffer
         return frame < 0 ? 0f : _samples[((frame % Capacity) * Channels) + channel];
     }
 
+    /// <summary>Remembers which blocks the silence stands for, in case they turn up late.</summary>
+    private void NoteMissing(uint missing, int frames)
+    {
+        if (missing * (long)frames > MaximumFillFrames)
+        {
+            // The silence will be shorter than the hole, so places before it can't be worked out.
+            _missing.Clear();
+            return;
+        }
+
+        if (_missing.Count > 1000)
+        {
+            _missing.Clear();
+        }
+
+        for (uint i = 0; i < missing; i++)
+        {
+            _missing.Add(unchecked(_nextSequence + i));
+        }
+    }
+
     private void Append(float left, float right)
     {
-        long index = (_written % Capacity) * Channels;
+        Store(_written, left, right);
+        _written++;
+    }
+
+    private void Store(long frame, float left, float right)
+    {
+        long index = (frame % Capacity) * Channels;
         _samples[index] = left;
         _samples[index + 1] = right;
-        _written++;
     }
 
     private void AppendSilence(int frames)

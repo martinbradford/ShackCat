@@ -16,10 +16,14 @@ internal sealed class MainForm : Form
     private const string NoInput = "Not chosen";
     private const int SoundCardMs = 20;
 
+    // Where the automatic buffer starts after changing the link, since the old size no longer applies.
+    private const int NewLinkBufferMs = 100;
+
     private readonly TextBox _server = new() { PlaceholderText = "Pi address:8080" };
     private readonly ComboBox _output = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _input = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _channel = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _linkChoice = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _bufferMs = new() { Minimum = 20, Maximum = 500, Increment = 10 };
     private readonly CheckBox _automatic = new() { Text = "Automatic", AutoSize = true, Margin = new Padding(12, 3, 3, 3) };
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
@@ -74,6 +78,7 @@ internal sealed class MainForm : Form
         AddRow(table, "Pi address", _server);
         AddRow(table, "Play through", _output);
         AddRow(table, "Channel", _channel);
+        AddRow(table, "Audio link", _linkChoice);
         FlowLayoutPanel bufferSize = new() { AutoSize = true };
         bufferSize.Controls.AddRange([_bufferMs, _automatic]);
         AddRow(table, "Buffer (ms)", bufferSize);
@@ -90,6 +95,9 @@ internal sealed class MainForm : Form
         _server.Width = 340;
         _output.Width = 340;
         _input.Width = 340;
+        _linkChoice.Width = 340;
+        _linkChoice.Items.AddRange(["Original (TCP)", "Enhanced (UDP, repeats each block)"]);
+        _linkChoice.SelectedIndex = (int)_settings.Link;
         _server.Text = _settings.Server;
         _bufferMs.Value = _settings.BufferMs;
         _automatic.Checked = _settings.AutomaticBuffer;
@@ -104,6 +112,7 @@ internal sealed class MainForm : Form
         _channel.SelectedIndexChanged += (_, _) => ApplyChannel();
         _bufferMs.ValueChanged += (_, _) => ApplyBuffer();
         _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
+        _linkChoice.SelectionChangeCommitted += (_, _) => ChangeLink();
         _output.DropDown += (_, _) => LoadOutputs();
         _input.DropDown += (_, _) => LoadInputs();
         _input.SelectionChangeCommitted += (_, _) => SaveInput();
@@ -191,6 +200,23 @@ internal sealed class MainForm : Form
         return null;
     }
 
+    /// <summary>Only possible while stopped, so one link is used at a time.</summary>
+    private void ChangeLink()
+    {
+        AudioLink link = (AudioLink)_linkChoice.SelectedIndex;
+        if (link == _settings.Link)
+        {
+            return;
+        }
+
+        _settings.Link = link;
+        _settings.Save();
+        if (_automatic.Checked)
+        {
+            _bufferMs.Value = NewLinkBufferMs;
+        }
+    }
+
     private void SaveInput()
     {
         _settings.TransmitInput = _input.SelectedIndex > 0 ? (string)_input.SelectedItem! : "";
@@ -226,7 +252,7 @@ internal sealed class MainForm : Form
             return;
         }
 
-        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value, _automatic.Checked);
+        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value, _automatic.Checked, _settings.Link);
         WasapiCapture capture = new(device, true, SoundCardMs)
         {
             WaveFormat = new WaveFormat(JitterBuffer.SampleRate, 16, 2),
@@ -428,17 +454,30 @@ internal sealed class MainForm : Form
         player.Init(_source);
         player.Play();
 
-        _stop = new CancellationTokenSource();
-        _receiver = new AudioReceiver(server, _buffer, _pauses);
-        CancellationToken token = _stop.Token;
-        AudioReceiver receiver = _receiver;
-        _ = Task.Run(() => receiver.RunAsync(token));
+        StartReceiver(server);
         _startedUtc = DateTime.UtcNow;
         _start.Text = "Stop";
         _server.Enabled = false;
         _output.Enabled = false;
+        _linkChoice.Enabled = false;
         _send.Enabled = true;
         _timer.Start();
+    }
+
+    private void StartReceiver(string server)
+    {
+        // UDP carries only the channel being played, to halve the traffic.
+        PacketChannels channels = (ChannelChoice)_channel.SelectedItem! switch
+        {
+            ChannelChoice.Left => PacketChannels.Left,
+            ChannelChoice.Right => PacketChannels.Right,
+            _ => PacketChannels.Both,
+        };
+        _stop = new CancellationTokenSource();
+        AudioReceiver receiver = new(server, _buffer!, _pauses, _settings.Link, channels);
+        _receiver = receiver;
+        CancellationToken token = _stop.Token;
+        _ = Task.Run(() => receiver.RunAsync(token));
     }
 
     private void OnPlaybackStopped(WasapiOut player, StoppedEventArgs e)
@@ -464,6 +503,7 @@ internal sealed class MainForm : Form
         _start.Text = "Start";
         _server.Enabled = true;
         _output.Enabled = true;
+        _linkChoice.Enabled = true;
         _frequency.Text = "--";
         _link.Text = "--";
         _radio.Text = reason;
@@ -480,6 +520,7 @@ internal sealed class MainForm : Form
     private void ResetCounts()
     {
         _buffer?.ResetCounts();
+        _receiver?.ResetCounts();
         _pauses.Reset();
         _startedUtc = DateTime.UtcNow;
     }
@@ -489,6 +530,12 @@ internal sealed class MainForm : Form
         if (_source is not null)
         {
             _source.Channel = (ChannelChoice)_channel.SelectedItem!;
+            if (_settings.Link == AudioLink.Udp && _stop is not null)
+            {
+                // Ask the Pi for the other channel.
+                _stop.Cancel();
+                StartReceiver(_settings.Server);
+            }
         }
     }
 
@@ -527,7 +574,10 @@ internal sealed class MainForm : Form
         TimeSpan elapsed = DateTime.UtcNow - _startedUtc;
         _link.Text = _receiver.State;
         _bufferNow.Text = $"{stats.LevelMs:F0} ms, lowest {stats.LowestMs:F0} ms, clock correction {stats.DriftPpm:F0} ppm";
-        _counts.Text = $"{stats.Gaps} gaps, {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}";
+        _counts.Text = $"{stats.Gaps} gaps, {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}"
+            + (_receiver.Packets is PacketStats packets
+                ? $"\nPackets: {packets.Lost} lost of {packets.Received + packets.Lost}, {packets.Repaired} repaired"
+                : "");
         _pauseText.Text = $"Longest: network {_pauses.LongestMs(PauseSource.Network):F0} ms, sound card {_pauses.LongestMs(PauseSource.SoundCard):F0} ms\n"
             + _pauses.Describe(4).Replace("; ", "\n", StringComparison.Ordinal);
         if (_askingStatus)

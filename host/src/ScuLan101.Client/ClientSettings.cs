@@ -10,11 +10,13 @@ internal sealed class ClientSettings
     private const string OutputName = "SCULAN101_OUTPUT_DEVICE";
     private const string TransmitInputName = "SCULAN101_TX_INPUT_DEVICE";
     private const string AutomaticName = "SCULAN101_BUFFER_AUTO";
+    private const string LinkName = "SCULAN101_AUDIO_LINK";
     private const string BufferName = "SCULAN101_BUFFER_MS";
 
     public string Server { get; set; } = "";
     public string OutputDevice { get; set; } = "";
     public string TransmitInput { get; set; } = "";
+    public AudioLink Link { get; set; }
     public int BufferMs { get; set; }
     public bool AutomaticBuffer { get; set; }
 
@@ -25,6 +27,9 @@ internal sealed class ClientSettings
             Server = Environment.GetEnvironmentVariable(ServerName)?.Trim() ?? "",
             OutputDevice = Environment.GetEnvironmentVariable(OutputName) ?? "",
             TransmitInput = Environment.GetEnvironmentVariable(TransmitInputName) ?? "",
+            Link = string.Equals(Environment.GetEnvironmentVariable(LinkName)?.Trim(), "udp", StringComparison.OrdinalIgnoreCase)
+                ? AudioLink.Udp
+                : AudioLink.Tcp,
             BufferMs = int.TryParse(Environment.GetEnvironmentVariable(BufferName), out int milliseconds)
                 ? Math.Clamp(milliseconds, 20, 500)
                 : 60,
@@ -38,6 +43,7 @@ internal sealed class ClientSettings
         SaveOne(OutputName, OutputDevice);
         SaveOne(TransmitInputName, TransmitInput);
         SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
+        SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 

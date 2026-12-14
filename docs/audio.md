@@ -58,6 +58,52 @@ Simulated for an hour, starting at 60 ms:
 
 Not yet tried on the real links.
 
+## UDP audio link
+
+The client's **Audio link** box chooses how audio travels, one at a time, in both directions:
+
+- **Original (TCP)**: nothing is ever lost, but one lost packet holds up everything behind it. This is the default.
+- **Enhanced (UDP)**: packets are never held up, and each one repeats the block from 20 ms before, so a lost packet is replaced from a later one. CAT, status and the radio's power button stay on TCP.
+
+The buffer tunes itself the same way on both. Changing the link while **Automatic** is ticked starts the buffer again from 100 ms.
+
+How a UDP link is set up:
+
+1. The client opens the usual WebSocket with `link=udp` added: `/audio?link=udp&channels=left` (or `right`, `both`, `mixed`), or `/transmit-audio?...&link=udp`.
+2. The Pi answers with the text `udp <port> <token>`. The port is the web page's own number, but UDP.
+3. A listener sends a hello packet every second, which tells the Pi where to send and keeps firewalls open. A sender just sends audio.
+4. The link ends when the WebSocket closes, so the transmit stops work as before. It also ends after 10 s without a hello, or 5 s without transmit audio.
+
+Packets count only with the right token and from the address that opened the WebSocket. The token is not encryption: the link is meant for the home network or a VPN.
+
+Packet layout, little-endian:
+
+| Bytes | Content |
+|---|---|
+| 0 | Version, 1 |
+| 1 | 1 hello, 2 audio |
+| 2 | Channels, 1 or 2 |
+| 3 | Repeat age: how many packets ago the repeated block was first sent, 0 for no repeat |
+| 4-11 | Token |
+| 12-15 | Sequence number |
+| 16-19 | Sender's clock in microseconds, for measuring changes in delay |
+| 20-499 | Audio, 480 bytes of 16-bit samples: 5 ms of one channel, or 2.5 ms of two |
+| 500-979 | The repeated block, if there is one |
+
+- A 10 ms block with its repeat would not fit in one network packet, hence 5 ms. A packet is 980 bytes, or 1.6 Mbit/s for one channel.
+- Only the channel being played is sent. Transmit audio is sent as the average of left and right, so a program that plays on one side only comes out at half level.
+- Repeating the block just before was tried first. Lost packets often come in runs, which took the repeat too, so it was moved to 20 ms. Runs of up to 20 ms are now repaired.
+
+Simulated on the Pi with the real server and client code, 60 to 90 s each (automatic buffer):
+
+| Network | TCP: breaks heard, buffer | UDP: breaks heard, buffer |
+|---|---|---|
+| 0.5% lost, 2 ms round trip | 0, 300 ms | 0, 45 ms |
+| 1% lost with jitter, 50 ms round trip | 1, 209 ms | 0, 100 ms |
+| 1% lost in runs, 50 ms round trip | 2, 273 ms | 2 of a few ms each, 100 ms |
+
+The second row was measured with the repeat still at 5 ms. UDP can't help when the whole link pauses, as Wi-Fi and 5G sometimes do, so the buffer still has to cover that. Not yet tried on the real links. To compare on the shack PC (about 80 ms over TCP on 2026-12-14) and the laptop over 5G and a VPN (about 370 ms), see the Pi's log, which names the link in each line.
+
 ## Open questions
 
 - Is the right channel the sub receiver?

@@ -66,7 +66,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
 | `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link, e.g. `/dev/ttyACM0` |
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
-| `SCULAN101_WEB_PORT` | `8080` | Port of the receive-only test page (live frequency, meter and receive audio) |
+| `SCULAN101_WEB_PORT` | `8080` | Port of the receive-only test page (live frequency, meter and receive audio). The enhanced audio link uses the same number over UDP |
 | `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl" |
 | `SCULAN101_TX_ENABLE` | (locked) | `1` allows transmitting. Anything else keeps transmit locked. Read [docs/transmit.md](docs/transmit.md) first |
 | `SCULAN101_TX_MAX_WATTS` | `5` | Highest power setting allowed while transmitting, 5 to 100. The radio's setting is lowered to this before keying |
@@ -80,6 +80,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_SERVER` | (none) | Address and web port of the Pi, e.g. `<Pi address>:8080` |
 | `SCULAN101_OUTPUT_DEVICE` | Windows default | Name of the sound output to play through |
 | `SCULAN101_BUFFER_MS` | `60` | Audio held ready to cover pauses, 20 to 500 ms. Used for transmit audio too |
+| `SCULAN101_AUDIO_LINK` | `tcp` | How the client carries audio: `tcp` for the original link or `udp` for the enhanced one. Set by the client's **Audio link** box |
 | `SCULAN101_BUFFER_AUTO` | `1` | `1` lets the buffer choose its own size, starting from `SCULAN101_BUFFER_MS`. `0` keeps that size |
 | `SCULAN101_TX_INPUT_DEVICE` | (none) | Name of the sound input to send as transmit audio, normally a virtual cable |
 

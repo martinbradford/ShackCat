@@ -34,6 +34,9 @@ internal sealed partial class TransmitAudio : BackgroundService
             (_buffer?.GetStats().LevelMs ?? 0) + (DeviceMicroseconds / 1000.0));
     }
 
+    /// <summary>The packet counts, while the client is using the UDP link.</summary>
+    public Func<PacketStats>? Packets { get; set; }
+
     public object Describe()
     {
         BufferStats stats = _buffer?.GetStats() ?? default;
@@ -46,6 +49,7 @@ internal sealed partial class TransmitAudio : BackgroundService
             lost = stats.BlocksLost,
             underruns = Interlocked.Read(ref _underruns),
             peak = Math.Round(Volatile.Read(ref _peak), 3),
+            packets = Packets?.Invoke(),
         };
     }
 

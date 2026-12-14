@@ -16,6 +16,10 @@ namespace ScuLan101.Server;
 /// </summary>
 internal static class Program
 {
+    private static readonly TimeSpan _listenerSilenceLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _senderSilenceLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _reportInterval = TimeSpan.FromMinutes(1);
+
     private static void Main(string[] args)
     {
         ServerSettings settings = ServerSettings.FromEnvironment();
@@ -34,6 +38,8 @@ internal static class Program
         builder.Services.AddHostedService(services => services.GetRequiredService<TransmitControl>());
         builder.Services.AddHostedService(services => services.GetRequiredService<TransmitAudio>());
         builder.Services.AddHostedService<RigctlServer>();
+        builder.Services.AddSingleton<UdpAudio>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<UdpAudio>());
 
         WebApplication app = builder.Build();
         app.UseWebSockets();
@@ -61,11 +67,18 @@ internal static class Program
         app.Run();
     }
 
-    private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, IHostApplicationLifetime lifetime,
-        ILoggerFactory loggers)
+    private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, UdpAudio udp,
+        IHostApplicationLifetime lifetime, ILoggerFactory loggers)
     {
         if (!IsAcceptable(context))
         {
+            return;
+        }
+
+        using UdpAudio.Link? link = WantsUdp(context) ? udp.Open(ClientAddress(context), null) : null;
+        if (WantsUdp(context) && link is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             return;
         }
 
@@ -79,6 +92,18 @@ internal static class Program
             // Reading also notices a close. The Windows client sends text reports on its buffer.
             ILogger logger = loggers.CreateLogger("ScuLan101.Listener");
             Task closed = LogReportsUntilCloseAsync(socket, context.Connection.RemoteIpAddress, logger, stop);
+            if (link is not null)
+            {
+                await SendTextAsync(socket, link.Offer, stop.Token);
+                PacketChannels channels = Enum.TryParse(context.Request.Query["channels"], true, out PacketChannels wanted)
+                    && Enum.IsDefined(wanted) ? wanted : PacketChannels.Both;
+                await SendPacketsAsync(link, blocks, channels, stop.Token);
+                logger.LogInformation("{Remote}: UDP audio ended, nothing heard from the client", link.Client);
+                await stop.CancelAsync();
+                await closed;
+                return;
+            }
+
             await foreach (byte[] block in blocks.ReadAllAsync(stop.Token))
             {
                 await socket.SendAsync(block, WebSocketMessageType.Binary, true, stop.Token);
@@ -94,6 +119,44 @@ internal static class Program
         {
             audio.Unsubscribe(id);
         }
+    }
+
+    /// <summary>Sends the radio's audio as packets until the client has been silent for too long.</summary>
+    private static async Task SendPacketsAsync(UdpAudio.Link link, ChannelReader<byte[]> blocks, PacketChannels channels,
+        CancellationToken stop)
+    {
+        PacketBuilder builder = new(link.Token, channels);
+        byte[] packet = new byte[AudioPacket.MaximumBytes];
+        await foreach (byte[] block in blocks.ReadAllAsync(stop))
+        {
+            if (link.Silence > _listenerSilenceLimit)
+            {
+                return;
+            }
+
+            for (int part = 0; part < builder.PacketsPerBlock; part++)
+            {
+                int length = builder.Build(BinaryPrimitives.ReadUInt32LittleEndian(block), part, UdpAudio.Microseconds,
+                    block.AsSpan(sizeof(uint)), packet);
+                await link.SendAsync(packet.AsMemory(0, length), stop);
+            }
+        }
+    }
+
+    private static bool WantsUdp(HttpContext context)
+    {
+        return context.Request.Query["link"] == "udp";
+    }
+
+    private static IPAddress? ClientAddress(HttpContext context)
+    {
+        IPAddress? address = context.Connection.RemoteIpAddress;
+        return address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address;
+    }
+
+    private static Task SendTextAsync(WebSocket socket, string text, CancellationToken stop)
+    {
+        return socket.SendAsync(Encoding.ASCII.GetBytes(text), WebSocketMessageType.Text, true, stop);
     }
 
     private static IResult ChangePower(HttpContext context, string wanted, Func<string?> change, ILoggerFactory loggers)
@@ -129,7 +192,7 @@ internal static class Program
     }
 
     private static async Task ReceiveTransmitAudioAsync(HttpContext context, TransmitAudio audio, TransmitControl control,
-        IHostApplicationLifetime lifetime)
+        UdpAudio udp, IHostApplicationLifetime lifetime, ILoggerFactory loggers)
     {
         if (!IsAcceptable(context))
         {
@@ -152,6 +215,13 @@ internal static class Program
             using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(
                 context.RequestAborted, lifetime.ApplicationStopping);
             control.AudioStarted(context.Connection.RemoteIpAddress);
+            if (WantsUdp(context))
+            {
+                await ReceivePacketsAsync(socket, udp, ClientAddress(context), buffer, audio, control,
+                    loggers.CreateLogger("ScuLan101.Sender"), stop);
+                return;
+            }
+
             byte[] block = new byte[8192];
             while (true)
             {
@@ -181,6 +251,59 @@ internal static class Program
             control.AudioEnded();
             audio.Disconnect(id);
         }
+    }
+
+    /// <summary>
+    /// Takes transmit audio packets until the client's TCP connection closes or its packets stop.
+    /// The caller then ends any transmission, as it does for the original link.
+    /// </summary>
+    private static async Task ReceivePacketsAsync(WebSocket socket, UdpAudio udp, IPAddress? client, JitterBuffer buffer,
+        TransmitAudio audio, TransmitControl control, ILogger logger, CancellationTokenSource stop)
+    {
+        PacketReceiver receiver = new(buffer);
+        using UdpAudio.Link? link = udp.Open(client, (packet, now) =>
+        {
+            receiver.Add(packet, now);
+            control.AudioArrived();
+        });
+        if (link is null)
+        {
+            return;
+        }
+
+        audio.Packets = receiver.GetStats;
+        try
+        {
+            await SendTextAsync(socket, link.Offer, stop.Token);
+            Task closed = LogReportsUntilCloseAsync(socket, client, logger, stop);
+            long reportedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (!closed.IsCompleted && link.Silence < _senderSilenceLimit)
+            {
+                await Task.WhenAny(closed, Task.Delay(500, CancellationToken.None));
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(reportedAt) > _reportInterval)
+                {
+                    reportedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                    LogTransmitLink(logger, link.Client, receiver, buffer);
+                }
+            }
+
+            LogTransmitLink(logger, link.Client, receiver, buffer);
+            logger.LogInformation("{Remote}: transmit audio over UDP ended, {Reason}", link.Client,
+                closed.IsCompleted ? "connection closed" : "packets stopped");
+            await stop.CancelAsync();
+            await closed;
+        }
+        finally
+        {
+            audio.Packets = null;
+        }
+    }
+
+    private static void LogTransmitLink(ILogger logger, IPAddress client, PacketReceiver receiver, JitterBuffer buffer)
+    {
+        BufferStats stats = buffer.GetStats();
+        logger.LogInformation("{Remote}: transmit audio over UDP, buffer {Target} ms, gaps {Gaps}, blocks lost {Lost}, {Packets}",
+            client, buffer.TargetMs, stats.Gaps, stats.BlocksLost, receiver.GetStats());
     }
 
     private static async Task LogReportsUntilCloseAsync(WebSocket socket, IPAddress? remote, ILogger logger,

@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
+using ScuLan101.Protocol;
 
 namespace ScuLan101.Client;
 
@@ -26,6 +28,7 @@ internal sealed class AudioSender
     private static readonly TimeSpan _idleStep = TimeSpan.FromMilliseconds(20);
 
     private readonly Uri _address;
+    private readonly AudioLink _link;
 
     // Late transmit audio is useless, so at most half a second waits for the network.
     private readonly Channel<byte[]> _blocks = Channel.CreateBounded<byte[]>(
@@ -37,9 +40,10 @@ internal sealed class AudioSender
     private uint _sequence;
     private volatile string _state = "Connecting";
 
-    public AudioSender(string server, int bufferMs, bool automatic)
+    public AudioSender(string server, int bufferMs, bool automatic, AudioLink link = AudioLink.Tcp)
     {
-        _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}&automatic={automatic}");
+        _link = link;
+        _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}&automatic={automatic}{(link == AudioLink.Udp ? "&link=udp" : "")}");
     }
 
     public string State => _state;
@@ -86,7 +90,7 @@ internal sealed class AudioSender
             {
                 await SendUntilErrorAsync(socket, stop).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException)
+            catch (Exception ex) when (ex is WebSocketException or SocketException or IOException or OperationCanceledException or InvalidDataException)
             {
                 _state = socket.HttpStatusCode switch
                 {
@@ -107,6 +111,32 @@ internal sealed class AudioSender
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(_sendLimit);
         await socket.ConnectAsync(_address, timeout.Token).ConfigureAwait(false);
+        if (_link == AudioLink.Tcp)
+        {
+            await SendBlocksAsync(block => SendBlockAsync(socket, block, timeout), Task.Delay(Timeout.Infinite, stop), stop)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        (Socket udp, ulong token) = await PacketLink.OpenAsync(socket, _address.Host, timeout.Token).ConfigureAwait(false);
+        using Socket owned = udp;
+        timeout.CancelAfter(Timeout.InfiniteTimeSpan);
+
+        // One channel halves the traffic. Programs such as WSJT-X play the same on both.
+        PacketBuilder builder = new(token, PacketChannels.Mixed);
+        byte[] packet = new byte[AudioPacket.MaximumBytes];
+        Task closed = PacketLink.WaitForCloseAsync(socket, timeout.Token);
+        await SendBlocksAsync(async block =>
+        {
+            int length = builder.Build(_sequence++, 0, PacketLink.Microseconds, block.AsSpan(HeaderBytes), packet);
+            await udp.SendAsync(packet.AsMemory(0, length), SocketFlags.None, timeout.Token).ConfigureAwait(false);
+        }, closed, stop).ConfigureAwait(false);
+        _state = "Disconnected by the Pi, retrying";
+    }
+
+    /// <summary>Sends what comes from the cable, or silence when it's idle, until the link closes.</summary>
+    private async Task SendBlocksAsync(Func<byte[], Task> send, Task closed, CancellationToken stop)
+    {
         while (_blocks.Reader.TryRead(out byte[]? _))
         {
             // Left over from before the link came up.
@@ -116,7 +146,7 @@ internal sealed class AudioSender
         long idleSince = 0;
         long silentBlocks = 0;
         Task<bool> arrival = _blocks.Reader.WaitToReadAsync(stop).AsTask();
-        while (!stop.IsCancellationRequested)
+        while (!stop.IsCancellationRequested && !closed.IsCompleted)
         {
             TimeSpan patience = idleSince == 0 ? _idleAfter : _idleStep;
             long waitedFrom = Stopwatch.GetTimestamp();
@@ -125,7 +155,7 @@ internal sealed class AudioSender
                 idleSince = 0;
                 while (_blocks.Reader.TryRead(out byte[]? block))
                 {
-                    await SendBlockAsync(socket, block, timeout).ConfigureAwait(false);
+                    await send(block).ConfigureAwait(false);
                 }
 
                 arrival = _blocks.Reader.WaitToReadAsync(stop).AsTask();
@@ -143,7 +173,7 @@ internal sealed class AudioSender
             long due = (long)(Stopwatch.GetElapsedTime(idleSince) / _blockLength);
             for (; silentBlocks < due; silentBlocks++)
             {
-                await SendBlockAsync(socket, silence, timeout).ConfigureAwait(false);
+                await send(silence).ConfigureAwait(false);
             }
 
             _state = "Ready, the cable is idle";

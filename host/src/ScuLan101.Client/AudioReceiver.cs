@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -16,19 +17,35 @@ internal sealed class AudioReceiver
 
     private static readonly TimeSpan _reportInterval = TimeSpan.FromMinutes(1);
 
+    private static readonly TimeSpan _helloInterval = TimeSpan.FromSeconds(1);
+
     private readonly Uri _address;
     private readonly JitterBuffer _buffer;
     private readonly PauseLog _pauses;
+    private readonly PacketReceiver? _packets;
+    private long _lastArrival;
+    private long _lastReport;
+    private long _gapsReported;
     private volatile string _state = "Connecting";
 
-    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses)
+    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses, AudioLink link = AudioLink.Tcp,
+        PacketChannels channels = PacketChannels.Both)
     {
-        _address = new Uri($"ws://{server}/audio");
+        _address = new Uri($"ws://{server}/audio{(link == AudioLink.Udp ? $"?link=udp&channels={channels}" : "")}");
         _buffer = buffer;
         _pauses = pauses;
+        _packets = link == AudioLink.Udp ? new PacketReceiver(buffer) : null;
     }
 
     public string State => _state;
+
+    /// <summary>Null when audio comes over TCP, which never loses packets but waits for them.</summary>
+    public PacketStats? Packets => _packets?.GetStats();
+
+    public void ResetCounts()
+    {
+        _packets?.ResetCounts();
+    }
 
     public async Task RunAsync(CancellationToken stop)
     {
@@ -39,9 +56,11 @@ internal sealed class AudioReceiver
                 await ReceiveUntilErrorAsync(stop).ConfigureAwait(false);
                 _state = "Disconnected by the Pi, retrying";
             }
-            catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or InvalidDataException)
+            catch (Exception ex) when (ex is WebSocketException or SocketException or IOException or OperationCanceledException or InvalidDataException)
             {
-                _state = ex is OperationCanceledException ? "No audio from the Pi, retrying" : $"{ex.Message} Retrying";
+                _state = ex is OperationCanceledException
+                    ? _packets is null ? "No audio from the Pi, retrying" : "No UDP audio is getting through, retrying"
+                    : $"{ex.Message} Retrying";
             }
 
             await Task.Delay(1000, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -58,10 +77,16 @@ internal sealed class AudioReceiver
         timeout.CancelAfter(_silenceLimit);
         await socket.ConnectAsync(_address, timeout.Token).ConfigureAwait(false);
         _buffer.Restart();
+        _lastArrival = 0;
+        _lastReport = Stopwatch.GetTimestamp();
+        _gapsReported = _buffer.GetStats().Gaps;
+        if (_packets is not null)
+        {
+            await ReceivePacketsAsync(socket, _packets, timeout).ConfigureAwait(false);
+            return;
+        }
+
         byte[] block = new byte[8192];
-        long lastArrival = 0;
-        long lastReport = Stopwatch.GetTimestamp();
-        long gapsReported = _buffer.GetStats().Gaps;
         while (true)
         {
             int length = 0;
@@ -86,32 +111,114 @@ internal sealed class AudioReceiver
             if (length > HeaderBytes)
             {
                 _state = "Connected";
-                long now = Stopwatch.GetTimestamp();
-                if (lastArrival != 0)
-                {
-                    _pauses.Add(PauseSource.Network, Stopwatch.GetElapsedTime(lastArrival, now));
-                }
-
-                lastArrival = now;
+                NoteArrival();
                 _buffer.Write(BinaryPrimitives.ReadUInt32LittleEndian(block),
                     MemoryMarshal.Cast<byte, short>(block.AsSpan(HeaderBytes, length - HeaderBytes)));
 
-                BufferStats stats = _buffer.GetStats();
-                if (stats.Gaps != gapsReported || Stopwatch.GetElapsedTime(lastReport, now) > _reportInterval)
+                await ReportWhenDueAsync(socket, timeout.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task ReceivePacketsAsync(ClientWebSocket control, PacketReceiver packets, CancellationTokenSource timeout)
+    {
+        (Socket socket, ulong token) = await PacketLink.OpenAsync(control, _address.Host, timeout.Token).ConfigureAwait(false);
+        using Socket owned = socket;
+        using CancellationTokenSource link = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        packets.Restart();
+        Task closed = EndWhenClosedAsync(control, link);
+        Task hellos = SendHellosAsync(socket, token, link.Token);
+        byte[] data = new byte[2048];
+        try
+        {
+            while (true)
+            {
+                int length = await socket.ReceiveAsync(data, SocketFlags.None, link.Token).ConfigureAwait(false);
+                if (TryAdd(packets, data.AsSpan(0, length), token))
                 {
-                    gapsReported = stats.Gaps;
-                    lastReport = now;
-                    await socket.SendAsync(Encoding.ASCII.GetBytes(Report(stats)), WebSocketMessageType.Text, true,
-                        timeout.Token).ConfigureAwait(false);
+                    timeout.CancelAfter(_silenceLimit);
+                    _state = "Connected over UDP";
+                    NoteArrival();
+                    await ReportWhenDueAsync(control, link.Token).ConfigureAwait(false);
                 }
             }
+        }
+        catch (OperationCanceledException) when (!timeout.IsCancellationRequested)
+        {
+            // The Pi closed the link.
+        }
+        finally
+        {
+            await link.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(closed, hellos).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task EndWhenClosedAsync(ClientWebSocket control, CancellationTokenSource link)
+    {
+        await PacketLink.WaitForCloseAsync(control, link.Token).ConfigureAwait(false);
+        await link.CancelAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Tells the Pi where to send, and keeps this PC's firewall letting the audio in.</summary>
+    private static async Task SendHellosAsync(Socket socket, ulong token, CancellationToken stop)
+    {
+        byte[] hello = new byte[AudioPacket.HeaderBytes];
+        _ = AudioPacket.WriteHello(hello, token);
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                await socket.SendAsync(hello, SocketFlags.None, stop).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+            {
+                // If the network has gone, the wait for audio will say so.
+            }
+
+            await Task.Delay(_helloInterval, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    private static bool TryAdd(PacketReceiver packets, ReadOnlySpan<byte> data, ulong token)
+    {
+        if (!AudioPacket.TryRead(data, out AudioPacket packet) || packet.Kind != PacketKind.Audio || packet.Token != token)
+        {
+            return false;
+        }
+
+        packets.Add(packet, PacketLink.Microseconds);
+        return true;
+    }
+
+    private void NoteArrival()
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (_lastArrival != 0)
+        {
+            _pauses.Add(PauseSource.Network, Stopwatch.GetElapsedTime(_lastArrival, now));
+        }
+
+        _lastArrival = now;
+    }
+
+    private async Task ReportWhenDueAsync(ClientWebSocket control, CancellationToken stop)
+    {
+        BufferStats stats = _buffer.GetStats();
+        if (stats.Gaps != _gapsReported || Stopwatch.GetElapsedTime(_lastReport) > _reportInterval)
+        {
+            _gapsReported = stats.Gaps;
+            _lastReport = Stopwatch.GetTimestamp();
+            await control.SendAsync(Encoding.ASCII.GetBytes(Report(stats)), WebSocketMessageType.Text, true, stop)
+                .ConfigureAwait(false);
         }
     }
 
     /// <summary>A line for the Pi's log, so pauses can be studied without visiting this PC.</summary>
     private string Report(BufferStats stats)
     {
+        string link = _packets is null ? "TCP" : $"UDP {_packets.GetStats()}";
         return string.Create(CultureInfo.InvariantCulture,
-            $"buffer {_buffer.TargetMs} ms, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps}, skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, recent: {_pauses.Describe(5)}");
+            $"{link}, buffer {_buffer.TargetMs} ms, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps}, skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, recent: {_pauses.Describe(5)}");
     }
 }
