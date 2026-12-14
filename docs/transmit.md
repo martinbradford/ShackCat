@@ -75,3 +75,7 @@ The first WSJT-X transmissions broke up: the audio thread waited for a lock that
 
 - The power setting is separate for each mode: DATA-U read 10 W when AM read 5 W.
 - The Pi leaves the power at the limit afterwards. It doesn't restore the earlier setting.
+
+## Safety tests
+
+`host/tests/transmit/run.sh` checks every rule on this page: each way a transmission may start, must be refused or must stop, over both audio links, then recovery from a crash and switching the radio on and off. It runs on the Pi with a separate copy of the server and a simulated radio, so the real radio and the installed server aren't touched. Run it before installing any change that affects transmit. It takes about 4 minutes.

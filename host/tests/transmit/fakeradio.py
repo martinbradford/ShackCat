@@ -1,0 +1,97 @@
+"""Simulated FTdx101D CAT port on a pseudo-terminal. Never touches the real radio.
+
+Usage: fakeradio.py <folder>
+Writes the port's name to <folder>/port and every change of transmit to <folder>/radio.log.
+Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front panel, and
+"ok", "dead", "stuck", "nopower", "off" and "noff" choose how the radio behaves:
+  dead     answers nothing
+  stuck    ignores TX0
+  nopower  ignores the power setting
+  off      switched off, until it gets the power-on sequence
+  noff     ignores the power-off command
+"""
+import os, pty, select, sys, time, tty
+
+folder = sys.argv[1]
+master, slave = pty.openpty()
+tty.setraw(slave)
+tty.setraw(master)
+with open(folder + '/port', 'w') as f:
+    f.write(os.ttyname(slave))
+os.close(slave)
+
+state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '0', 'PC': '100',
+         'ID': '0681', 'RM4': '011000', 'RM5': '022000', 'RM6': '033000'}
+LONG_NAMES = ('MD0', 'SM0', 'RM4', 'RM5', 'RM6')
+mode = 'ok'
+previous = 0
+pending = b''
+log_file = open(folder + '/radio.log', 'w', buffering=1)
+
+
+def log(text):
+    log_file.write('%.3f %s\n' % (time.time(), text))
+
+
+def handle(command):
+    global mode, previous, pending
+    if mode == 'dead':
+        return
+    if mode == 'off':
+        # As the manual: dummy data, then PS1 between 1 and 2 s later. Boots in 4 s.
+        now = time.time()
+        if command == 'PS1' and 1 < now - previous < 2:
+            log('PS1 accepted after %.2f s' % (now - previous))
+            time.sleep(4)
+            pending = b''
+            mode = 'ok'
+        previous = now
+        return
+    if command.startswith('PS') and len(command) == 3:
+        if command == 'PS0' and mode != 'noff':
+            log('PS0, TX ' + state['TX'])
+            mode = 'off'
+            previous = 0
+        return
+    name = next((n for n in LONG_NAMES if command.startswith(n)), command[:2])
+    value = command[len(name):]
+    if value == '':
+        os.write(master, (name + state.get(name, '?') + ';').encode())
+        return
+    if name == 'PC' and mode == 'nopower':
+        log('ignored ' + command)
+        return
+    if name == 'TX':
+        if mode == 'stuck' and value == '0':
+            log('ignored TX0')
+            return
+        if state['TX'] != value:
+            log('TX ' + value + ' power ' + state['PC'])
+    state[name] = value
+
+
+while True:
+    try:
+        with open(folder + '/ctl') as f:
+            order = f.read().strip()
+        if '=' in order:
+            key, setting = order.split('=')
+            state[key] = setting
+        else:
+            mode = order
+        log('CTL ' + order)
+        os.remove(folder + '/ctl')
+    except OSError:
+        pass
+    if not select.select([master], [], [], .01)[0]:
+        continue
+    try:
+        pending += os.read(master, 256)
+    except OSError:  # nobody has the port open
+        time.sleep(.02)
+        continue
+    while b';' in pending:
+        text, pending = pending.split(b';', 1)
+        text = text.decode()
+        time.sleep(.005 if len(text) <= 3 else 0)  # as slow as the real radio
+        handle(text)
