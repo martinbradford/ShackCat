@@ -64,6 +64,12 @@ The log keeps only the last five pauses before each report, so the real links ar
 
 Pauses of about 100 to 200 ms come once a minute. Turning off Windows' Wi-Fi scanning on 2026-12-14 made no difference. Waking the phone at about 17:13:35 brought a run of pauses of 200 to 351 ms, with no packets lost. The phone is therefore a suspect, as well as the 5G network and the laptop. A USB cable to the phone has not been tried yet.
 
+### Storms of pauses on house Wi-Fi
+
+On 2026-12-14 the laptop's gaps came in storms of 1 to 5 seconds, made of pauses mostly of 80 to 120 ms, with minutes of calm between. TCP and UDP fared alike, and almost no packets were lost. Opening Windows' list of networks, which starts a scan, set off the same kind of storm. The adapter is an Intel AX210, driver 24.30.1.1.
+
+With Windows location services and Wi-Fi scanning (`netsh wlan set autoconfig`) both off, 10 min 39 s brought 5 gaps and 390 ms of silence, against 21 gaps and 860 ms in 12 minutes before. Storms about 6 minutes 2 seconds apart remained (18:04:45, 18:10:47). The same interval showed with everything on (17:36:38, 17:42:40, 17:48:41, 17:54:43), so something else has a timer: the adapter's driver and the mesh are the suspects.
+
 ## UDP audio link
 
 The client's **Audio link** box chooses how audio travels, one at a time, in both directions:
