@@ -55,6 +55,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Run as a systemd service; deployment script in `tools/` ([pi-setup.md](pi-setup.md))
 - [x] Web dashboard: status, transmit lock, connected computers, restart and shutdown, with a password ([dashboard.md](dashboard.md))
 - [x] Transmit safety tests against a simulated radio, in `host/tests/transmit`
+- [ ] Next dashboard update: a **Radio off** button, which becomes **Radio on** while the radio is off. The server already has `/power/off` and `/power/on`, and refuses to switch off while transmitting
 - [ ] User accounts, as on the SCU-LAN10, for friends on the VPN: listen only or transmit ([dashboard.md](dashboard.md#later-user-accounts))
 
 ## Phase 4: Integration
