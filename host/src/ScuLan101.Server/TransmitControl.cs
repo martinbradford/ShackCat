@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 
 namespace ScuLan101.Server;
@@ -31,6 +32,8 @@ internal sealed class TransmitControl : BackgroundService
     private bool _mustUnkey;
     private Guid _owner;
     private Guid _mustRelease;
+    private float _audioPeak;
+    private TransmitMeters _highest = new(0, 0, 0);
     private long _keyedAt;
     private long _releaseAt;
     private long _radioCheckedAt;
@@ -97,6 +100,15 @@ internal sealed class TransmitControl : BackgroundService
         }
     }
 
+    /// <summary>The loudest sample in each block played to the radio, for the log. Audio thread only.</summary>
+    public void AudioPlayed(float peak)
+    {
+        if (_keyed && peak > _audioPeak)
+        {
+            _audioPeak = peak;
+        }
+    }
+
     public void AudioStarted(IPAddress? from)
     {
         lock (_lock)
@@ -138,6 +150,8 @@ internal sealed class TransmitControl : BackgroundService
                 return false;
             }
 
+            _audioPeak = 0;
+            _highest = new TransmitMeters(0, 0, 0);
             _keyed = true;
             _owner = client;
             _keyedAt = _radioCheckedAt = Stopwatch.GetTimestamp();
@@ -229,6 +243,12 @@ internal sealed class TransmitControl : BackgroundService
 
     private void CheckTransmission()
     {
+        if (_cat.Status.Meters is TransmitMeters meters)
+        {
+            _highest = new TransmitMeters(Math.Max(_highest.Power, meters.Power), Math.Max(_highest.Alc, meters.Alc),
+                Math.Max(_highest.Swr, meters.Swr));
+        }
+
         long now = Stopwatch.GetTimestamp();
         if (_releaseAt != 0 && now >= _releaseAt)
         {
@@ -284,7 +304,8 @@ internal sealed class TransmitControl : BackgroundService
         _keyed = false;
         _releaseAt = 0;
         _mustUnkey = true;
-        Note(LogLevel.Information, outcome);
+        Note(LogLevel.Information, string.Create(CultureInfo.InvariantCulture,
+            $"{outcome}; highest audio {_audioPeak * 100:F1}%, power {_highest.Power}, ALC {_highest.Alc}, SWR {_highest.Swr}"));
         Unkey();
     }
 

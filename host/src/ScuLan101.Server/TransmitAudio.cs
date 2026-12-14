@@ -135,6 +135,7 @@ internal sealed partial class TransmitAudio : BackgroundService
                     samples[i] = keyed ? (short)(Math.Clamp(audio[i], -1f, 1f) * short.MaxValue) : (short)0;
                 }
 
+                _control.AudioPlayed(peak);
                 Volatile.Write(ref _peak, Math.Max(peak, _peak * 0.98));
                 int written = 0;
                 while (written < FramesPerBlock)

@@ -31,7 +31,7 @@ Raw Yaesu CAT is to be the main way programs control the radio, at Martin's requ
 
 ## Radio power
 
-The client's **Radio on/off** button uses `POST /power/on` and `POST /power/off` on the Pi's web port. Not yet tested on the real radio.
+The client's **Radio on/off** button uses `POST /power/on` and `POST /power/off` on the Pi's web port. Martin confirmed it works on the radio, 2026-12-14.
 
 - On: `PS1;` is sent twice, 1.3 s apart, with nothing else on the port in between. The first is the dummy data that the CAT manual asks for; the manual says to wait one to two seconds.
 - Off: `PS0;`, then the Pi checks that the radio stops answering. It refuses while the radio is transmitting.

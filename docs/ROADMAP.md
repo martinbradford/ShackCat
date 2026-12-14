@@ -37,11 +37,12 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Transmit audio and keying with safety stops, tested at 5 W into a dummy load ([transmit.md](transmit.md))
 - [x] Transmit from WSJT-X on Windows through the Pi
 - [x] Windows audio client: runs on the laptop over Wi-Fi, feeding WSJT-X
-- [ ] Radio power button in the Windows client (built; test on the radio)
+- [x] Radio power button in the Windows client
 - [ ] Control of several clients (Martin's request):
   - one client at a time holds transmit and CAT control, with explicit take and release
   - each client can be set to receive only
   - a list of connected clients, with the ability to disconnect one remotely, from the Pi's web page or the controlling client
+- [ ] Consider audio over UDP, with each block repeated in the next packet, so that one lost packet causes no pause
 - [ ] Self-tuning receive buffer: grow quickly after a long pause, shrink slowly when calm, with limits and a fixed option
 - [ ] Raw Yaesu CAT over the network, as the main CAT path: a TCP connection to the Pi, plus a virtual COM port on Windows (needs a virtual COM port driver). Hamlib stays as an option
 - [x] Bi-directional audio over USB audio

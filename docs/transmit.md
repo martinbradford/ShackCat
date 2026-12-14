@@ -38,6 +38,8 @@ The Pi reads the SWR meter but doesn't stop for a high reading.
 
 There is no login. While transmit is unlocked, anyone on the LAN can key the radio within these limits.
 
+The Pi logs the highest audio level, power, ALC and SWR of every transmission.
+
 ## Tests on the radio
 
 5 W setting, 14.074 MHz, DATA-U, dummy load, 1500 Hz tone. Meters are the radio's `RM5`, `RM4` and `RM6`, from 0 to 255.
