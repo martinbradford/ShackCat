@@ -43,7 +43,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
   - each client can be set to receive only
   - a list of connected clients, with the ability to disconnect one remotely, from the Pi's web page or the controlling client
 - [ ] Consider audio over UDP, with each block repeated in the next packet, so that one lost packet causes no pause
-- [ ] Self-tuning receive buffer: grow quickly after a long pause, shrink slowly when calm, with limits and a fixed option
+- [x] Self-tuning audio buffers, receive and transmit, with a fixed option
 - [ ] Raw Yaesu CAT over the network, as the main CAT path: a TCP connection to the Pi, plus a virtual COM port on Windows (needs a virtual COM port driver). Hamlib stays as an option
 - [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum

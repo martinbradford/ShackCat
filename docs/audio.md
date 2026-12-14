@@ -40,6 +40,22 @@ Further tests on the laptop, 2026-12-13:
 
 The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
+## Automatic buffer size
+
+`JitterBuffer.Automatic` sets the buffer to the deepest dip of the last 15 minutes plus 20 ms, from 40 to 500 ms. It is on by default, in the client for receive and on the Pi for transmit.
+
+- After a gap it grows at once. Otherwise it changes by playing at most 0.05% fast or slow, which moves a 1500 Hz tone by less than 1 Hz. Shrinking uses 0.008%, about 5 ms a minute.
+- Pauses over 600 ms count as lost connections and are ignored.
+
+Simulated for an hour, starting at 60 ms:
+
+| Link | Gaps, fixed 60 ms | Gaps, automatic | Size it settled at |
+|---|---|---|---|
+| Wired shack PC: 45 to 71 ms every 2 to 92 s | 51 | 1 | about 95 ms |
+| Laptop: bursts of 60 to 320 ms every 2 min | 150 | 3 | 280 to 350 ms |
+
+Not yet tried on the real links.
+
 ## Open questions
 
 - Is the right channel the sub receiver?

@@ -37,9 +37,9 @@ internal sealed class AudioSender
     private uint _sequence;
     private volatile string _state = "Connecting";
 
-    public AudioSender(string server, int bufferMs)
+    public AudioSender(string server, int bufferMs, bool automatic)
     {
-        _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}");
+        _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}&automatic={automatic}");
     }
 
     public string State => _state;

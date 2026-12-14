@@ -138,7 +138,8 @@ internal static class Program
 
         Guid id = Guid.NewGuid();
         int bufferMs = int.TryParse(context.Request.Query["bufferMs"], out int asked) ? Math.Clamp(asked, 20, 500) : 100;
-        if (audio.Connect(id, bufferMs) is not JitterBuffer buffer)
+        bool automatic = bool.TryParse(context.Request.Query["automatic"], out bool wanted) && wanted;
+        if (audio.Connect(id, bufferMs, automatic) is not JitterBuffer buffer)
         {
             // Locked, or another computer is already connected.
             context.Response.StatusCode = control.Enabled ? StatusCodes.Status409Conflict : StatusCodes.Status423Locked;

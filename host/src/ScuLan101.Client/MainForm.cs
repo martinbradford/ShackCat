@@ -21,6 +21,7 @@ internal sealed class MainForm : Form
     private readonly ComboBox _input = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _channel = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _bufferMs = new() { Minimum = 20, Maximum = 500, Increment = 10 };
+    private readonly CheckBox _automatic = new() { Text = "Automatic", AutoSize = true, Margin = new Padding(12, 3, 3, 3) };
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
@@ -73,7 +74,9 @@ internal sealed class MainForm : Form
         AddRow(table, "Pi address", _server);
         AddRow(table, "Play through", _output);
         AddRow(table, "Channel", _channel);
-        AddRow(table, "Buffer (ms)", _bufferMs);
+        FlowLayoutPanel bufferSize = new() { AutoSize = true };
+        bufferSize.Controls.AddRange([_bufferMs, _automatic]);
+        AddRow(table, "Buffer (ms)", bufferSize);
         AddRow(table, "Link", _link);
         AddRow(table, "Buffer now", _bufferNow);
         AddRow(table, "Counts", _counts);
@@ -89,6 +92,8 @@ internal sealed class MainForm : Form
         _input.Width = 340;
         _server.Text = _settings.Server;
         _bufferMs.Value = _settings.BufferMs;
+        _automatic.Checked = _settings.AutomaticBuffer;
+        _bufferMs.Enabled = !_automatic.Checked;
         _channel.Items.AddRange([ChannelChoice.Left, ChannelChoice.Right, ChannelChoice.Both]);
         _channel.SelectedIndex = 0;
         LoadOutputs();
@@ -98,6 +103,7 @@ internal sealed class MainForm : Form
         _reset.Click += (_, _) => ResetCounts();
         _channel.SelectedIndexChanged += (_, _) => ApplyChannel();
         _bufferMs.ValueChanged += (_, _) => ApplyBuffer();
+        _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
         _output.DropDown += (_, _) => LoadOutputs();
         _input.DropDown += (_, _) => LoadInputs();
         _input.SelectionChangeCommitted += (_, _) => SaveInput();
@@ -220,7 +226,7 @@ internal sealed class MainForm : Form
             return;
         }
 
-        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value);
+        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value, _automatic.Checked);
         WasapiCapture capture = new(device, true, SoundCardMs)
         {
             WaveFormat = new WaveFormat(JitterBuffer.SampleRate, 16, 2),
@@ -384,6 +390,7 @@ internal sealed class MainForm : Form
         _settings.Server = server;
         _settings.OutputDevice = (string)_output.SelectedItem!;
         _settings.BufferMs = (int)_bufferMs.Value;
+        _settings.AutomaticBuffer = _automatic.Checked;
         _settings.Save();
         try
         {
@@ -413,7 +420,7 @@ internal sealed class MainForm : Form
     private void StartAudio(string server)
     {
         _pauses.Reset();
-        _buffer = new JitterBuffer(_settings.BufferMs);
+        _buffer = new JitterBuffer(_settings.BufferMs) { Automatic = _automatic.Checked };
         _source = new PlaybackSource(_buffer, _pauses) { Channel = (ChannelChoice)_channel.SelectedItem! };
         WasapiOut player = new(FindOutput(_settings.OutputDevice), AudioClientShareMode.Shared, true, SoundCardMs);
         _player = player;
@@ -466,6 +473,7 @@ internal sealed class MainForm : Form
     private void SaveBuffer()
     {
         _settings.BufferMs = (int)_bufferMs.Value;
+        _settings.AutomaticBuffer = _automatic.Checked;
         _settings.Save();
     }
 
@@ -486,10 +494,20 @@ internal sealed class MainForm : Form
 
     private void ApplyBuffer()
     {
-        if (_buffer is not null && _player is not null)
+        // In automatic the buffer sets this number, not the other way round.
+        if (_buffer is not null && _player is not null && !_automatic.Checked)
         {
             _buffer.TargetMs = (int)_bufferMs.Value;
             ResetCounts();
+        }
+    }
+
+    private void ApplyAutomatic()
+    {
+        _bufferMs.Enabled = !_automatic.Checked;
+        if (_buffer is not null)
+        {
+            _buffer.Automatic = _automatic.Checked;
         }
     }
 
@@ -498,6 +516,11 @@ internal sealed class MainForm : Form
         if (_buffer is null || _receiver is null)
         {
             return;
+        }
+
+        if (_automatic.Checked)
+        {
+            _bufferMs.Value = Math.Clamp(_buffer.TargetMs, _bufferMs.Minimum, _bufferMs.Maximum);
         }
 
         BufferStats stats = _buffer.GetStats();

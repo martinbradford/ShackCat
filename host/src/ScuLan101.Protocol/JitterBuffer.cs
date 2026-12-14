@@ -12,6 +12,10 @@ public readonly record struct BufferStats(
 /// <remarks>
 /// The radio's sound clock and the PC's never match exactly, so the buffer would slowly
 /// fill or drain. Read plays very slightly fast or slow (at most 0.05%) to hold the level.
+/// When <see cref="Automatic"/> is set, the buffer also chooses its own size: enough to
+/// cover the longest pause of the last 15 minutes. It moves there by the same slight change
+/// of speed, slowly enough not to upset modes such as FT8 and WSPR. After a gap, when there
+/// is silence anyway, it grows at once.
 /// </remarks>
 public sealed class JitterBuffer
 {
@@ -27,11 +31,26 @@ public sealed class JitterBuffer
     private const double CorrectionPerFrame = 20e-6 / FramesPerMs;
     private const double SmoothingFrames = 3.0 * SampleRate;
 
+    // Automatic size. Pauses longer than the limit are lost connections, not worth covering.
+    private const int HeadroomFrames = 20 * FramesPerMs;
+    private const int SmallestFrames = 40 * FramesPerMs;
+    private const int LargestFrames = 500 * FramesPerMs;
+    private const int LongestPauseFrames = 600 * FramesPerMs;
+    private const double GrowthRate = 400e-6;
+    private const double ShrinkRate = 80e-6;
+    private const int PeriodFrames = 60 * SampleRate;
+
     private readonly Lock _lock = new();
+    private readonly double[] _deepest = new double[15];
     private readonly float[] _samples = new float[Capacity * Channels];
     private long _written;
     private double _position;
-    private int _targetFrames;
+    private double _targetFrames;
+    private bool _automatic;
+    private int _period;
+    private long _periodFrames;
+    private double _starvedFrames;
+    private bool _starved;
     private double _smoothedLevel;
     private double _lowestLevel = double.MaxValue;
     private double _correction;
@@ -54,7 +73,7 @@ public sealed class JitterBuffer
         {
             lock (_lock)
             {
-                return _targetFrames / FramesPerMs;
+                return (int)Math.Round(_targetFrames / FramesPerMs);
             }
         }
         set
@@ -64,10 +83,32 @@ public sealed class JitterBuffer
                 _targetFrames = Math.Clamp(value, 10, 500) * FramesPerMs;
                 _smoothedLevel = _targetFrames;
                 _lowestLevel = double.MaxValue;
+                _starved = false;
+                ForgetPauses();
 
                 // Refill to the new level before playing on.
                 _playing = false;
                 _everPlayed = false;
+            }
+        }
+    }
+
+    /// <summary>Lets the buffer choose its own size, starting from <see cref="TargetMs"/>.</summary>
+    public bool Automatic
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _automatic;
+            }
+        }
+        set
+        {
+            lock (_lock)
+            {
+                _automatic = value;
+                ForgetPauses();
             }
         }
     }
@@ -81,6 +122,7 @@ public sealed class JitterBuffer
             _haveSequence = false;
             _playing = false;
             _everPlayed = false;
+            _starved = false;
         }
     }
 
@@ -134,7 +176,7 @@ public sealed class JitterBuffer
             // Nothing is reading, or it has stalled for a long time: keep only the newest audio.
             if (Level > Capacity - SampleRate)
             {
-                _position = _written - _targetFrames;
+                _position = _written - (long)_targetFrames;
                 if (_playing)
                 {
                     _skips++;
@@ -149,10 +191,11 @@ public sealed class JitterBuffer
         lock (_lock)
         {
             int frames = output.Length / Channels;
+            TuneSize(frames);
             if (!_playing && Level >= Math.Max(_targetFrames, frames + 4))
             {
                 // Audio that arrived in a burst after a pause is old, so start from the target level.
-                _position = _written - Math.Max(_targetFrames, frames + 4);
+                _position = _written - (long)Math.Max(_targetFrames, frames + 4);
                 _smoothedLevel = Level;
                 _playing = true;
                 _everPlayed = true;
@@ -166,7 +209,7 @@ public sealed class JitterBuffer
 
             if (Level > _targetFrames + SkipMarginFrames)
             {
-                _position = _written - _targetFrames;
+                _position = _written - (long)_targetFrames;
                 _smoothedLevel = Level;
                 _skips++;
             }
@@ -180,6 +223,8 @@ public sealed class JitterBuffer
                 if (_everPlayed)
                 {
                     _gaps++;
+                    _starved = true;
+                    _starvedFrames = _smoothedLevel;
                 }
 
                 output.Clear();
@@ -187,6 +232,7 @@ public sealed class JitterBuffer
             }
 
             _lowestLevel = Math.Min(_lowestLevel, spare);
+            NotePause(_smoothedLevel - spare);
             _smoothedLevel += (Level - _smoothedLevel) * Math.Min(1.0, frames / SmoothingFrames);
             _correction = Math.Clamp((_smoothedLevel - _targetFrames) * CorrectionPerFrame,
                 -MaximumCorrection, MaximumCorrection);
@@ -200,6 +246,55 @@ public sealed class JitterBuffer
                 _position += step;
             }
         }
+    }
+
+    private void TuneSize(int frames)
+    {
+        _periodFrames += frames;
+        if (_periodFrames >= PeriodFrames)
+        {
+            _periodFrames = 0;
+            _period = (_period + 1) % _deepest.Length;
+            _deepest[_period] = 0;
+        }
+
+        bool gapEnded = false;
+        if (_starved)
+        {
+            _starvedFrames += frames;
+            gapEnded = Level >= frames + 4;
+            if (gapEnded)
+            {
+                _starved = false;
+                NotePause(_starvedFrames);
+            }
+        }
+
+        if (!_automatic)
+        {
+            return;
+        }
+
+        double wanted = Math.Clamp(_deepest.Max() + HeadroomFrames, SmallestFrames, LargestFrames);
+        _targetFrames = gapEnded
+            ? Math.Max(wanted, _targetFrames)
+            : Math.Clamp(wanted, _targetFrames - (frames * ShrinkRate), _targetFrames + (frames * GrowthRate));
+    }
+
+    /// <summary>How far the level fell below its usual height, which is the buffer needed to cover it.</summary>
+    private void NotePause(double depth)
+    {
+        if (depth <= LongestPauseFrames)
+        {
+            _deepest[_period] = Math.Max(_deepest[_period], depth);
+        }
+    }
+
+    /// <summary>Starts again as if the present size had just been needed.</summary>
+    private void ForgetPauses()
+    {
+        Array.Clear(_deepest);
+        _deepest[_period] = Math.Max(0, _targetFrames - HeadroomFrames);
     }
 
     /// <summary>Cubic interpolation between the samples either side of a position.</summary>

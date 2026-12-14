@@ -80,6 +80,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_SERVER` | (none) | Address and web port of the Pi, e.g. `<Pi address>:8080` |
 | `SCULAN101_OUTPUT_DEVICE` | Windows default | Name of the sound output to play through |
 | `SCULAN101_BUFFER_MS` | `60` | Audio held ready to cover pauses, 20 to 500 ms. Used for transmit audio too |
+| `SCULAN101_BUFFER_AUTO` | `1` | `1` lets the buffer choose its own size, starting from `SCULAN101_BUFFER_MS`. `0` keeps that size |
 | `SCULAN101_TX_INPUT_DEVICE` | (none) | Name of the sound input to send as transmit audio, normally a virtual cable |
 
 ## Coding conventions

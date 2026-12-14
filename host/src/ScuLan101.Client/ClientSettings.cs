@@ -9,12 +9,14 @@ internal sealed class ClientSettings
     private const string ServerName = "SCULAN101_SERVER";
     private const string OutputName = "SCULAN101_OUTPUT_DEVICE";
     private const string TransmitInputName = "SCULAN101_TX_INPUT_DEVICE";
+    private const string AutomaticName = "SCULAN101_BUFFER_AUTO";
     private const string BufferName = "SCULAN101_BUFFER_MS";
 
     public string Server { get; set; } = "";
     public string OutputDevice { get; set; } = "";
     public string TransmitInput { get; set; } = "";
     public int BufferMs { get; set; }
+    public bool AutomaticBuffer { get; set; }
 
     public static ClientSettings Load()
     {
@@ -26,6 +28,7 @@ internal sealed class ClientSettings
             BufferMs = int.TryParse(Environment.GetEnvironmentVariable(BufferName), out int milliseconds)
                 ? Math.Clamp(milliseconds, 20, 500)
                 : 60,
+            AutomaticBuffer = Environment.GetEnvironmentVariable(AutomaticName)?.Trim() != "0",
         };
     }
 
@@ -34,6 +37,7 @@ internal sealed class ClientSettings
         SaveOne(ServerName, Server);
         SaveOne(OutputName, OutputDevice);
         SaveOne(TransmitInputName, TransmitInput);
+        SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
