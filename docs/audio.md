@@ -36,7 +36,7 @@ Further tests on the laptop, 2026-12-13:
 - During its worst burst in an 8-minute run (290 ms), the main access point answered in 1 ms and its two Wi-Fi-linked satellites in 10 ms. The pauses therefore look specific to the laptop.
 - A 300 ms buffer still gave an occasional gap. Use 500 ms on this laptop.
 
-**Lost packets on a wired link cause pauses too.** On 2026-12-14 the shack PC, on Ethernet, had 8 gaps in about 3 minutes at 60 ms, from pauses of 49 to 70 ms. The Pi had resent 18 of 74,153 packets on that connection, and TCP holds back later audio until a lost packet is replaced. Pings of 20,000 packets lost 6 to the shack PC and none to the router or the main access point, so the loss is on the shack PC's own leg: cable, switch port or network adapter.
+**Lost packets on a wired link cause pauses too.** On 2026-12-14 the shack PC, on Ethernet, had 8 gaps in about 3 minutes at 60 ms, from pauses of 49 to 70 ms. The Pi had resent 18 of 74,153 packets on that connection, and TCP holds back later audio until a lost packet is replaced. Pings of 20,000 packets lost 6 to the shack PC and none to the router or the main access point, so the loss is on the shack PC's own leg. A different cable in a different switch socket made no difference (7 lost in 20,000), which points to the PC's network adapter or its driver.
 
 The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
