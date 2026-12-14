@@ -38,6 +38,8 @@ Further tests on the laptop, 2026-12-13:
 
 **Lost packets on a wired link cause pauses too.** On 2026-12-14 the shack PC, on Ethernet, had 8 gaps in about 3 minutes at 60 ms, from pauses of 49 to 70 ms. The Pi had resent 18 of 74,153 packets on that connection, and TCP holds back later audio until a lost packet is replaced. Pings of 20,000 packets lost 6 to the shack PC and none to the router or the main access point, so the loss is on the shack PC's own leg. A different cable in a different switch socket made no difference (7 lost in 20,000), which points to the PC's network adapter or its driver.
 
+**Turning off Energy Efficient Ethernet stopped that loss.** The shack PC's adapter is an Intel I226-V (driver 2.1.5.7), a chip with a [known history of dropouts](https://www.tomshardware.com/news/intel-patches-stuttering-ethernet-issues-but-its-just-a-workaround-for-now) linked to this power-saving feature. With it off, pings of 20,000 and then 80,000 packets lost none, and in the 7 minutes after the change settled the audio had no pause long enough to enter the log. The adapter also restarted when the setting changed, so if loss returns, check the setting first: a driver update may turn it back on. The setting is in Device Manager, under the adapter's **Advanced** tab.
+
 The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
 ## Automatic buffer size
