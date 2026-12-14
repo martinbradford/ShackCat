@@ -10,7 +10,7 @@ namespace ScuLan101.Server;
 internal static class Dashboard
 {
     private const string Cookie = "sculan101";
-    private static readonly DateTimeOffset _started = DateTimeOffset.Now;
+    private static readonly DateTimeOffset _started = System.Diagnostics.Process.GetCurrentProcess().StartTime;
     private static readonly string _html = ReadPage();
 
     private sealed record SignInRequest(string? Password);
