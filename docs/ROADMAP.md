@@ -52,7 +52,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Raw Yaesu CAT over the network, as the main CAT path: a TCP connection to the Pi, plus a virtual COM port on Windows (needs a virtual COM port driver). Hamlib stays as an option
 - [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
-- [ ] Run as a systemd service; deployment script in `tools/`
+- [x] Run as a systemd service; deployment script in `tools/` ([pi-setup.md](pi-setup.md))
 
 ## Phase 4: Integration
 - [ ] Interop testing with 101Cats
