@@ -90,7 +90,7 @@ internal sealed partial class TransmitAudio : BackgroundService
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        return _device is null || !_control.Enabled
+        return _device is null
             ? Task.CompletedTask
             : Task.Factory.StartNew(() => Run(_device, stoppingToken), CancellationToken.None,
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);

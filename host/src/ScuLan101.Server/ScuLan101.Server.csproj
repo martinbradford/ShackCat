@@ -7,6 +7,7 @@
     <RuntimeIdentifiers>linux-arm64;win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Dashboard.html" LogicalName="Dashboard.html" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
     <ProjectReference Include="..\ScuLan101.Protocol\ScuLan101.Protocol.csproj" />
   </ItemGroup>

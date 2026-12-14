@@ -25,28 +25,32 @@ internal sealed class RigctlServer : BackgroundService
         ('B', "FMN"), ('C', "PKTUSB"), ('D', "AMN"), ('E', "PSK"), ('F', "PKTFMN"),
     ];
 
-    // Capabilities in rigctld protocol version 1. 0x1dbf is the set of modes above.
-    private string DumpState =>
+    // Capabilities in rigctld protocol version 1. 0x1dbf is the set of modes above. Programs read
+    // this only once, so it offers transmit even while the lock is on.
+    private const string DumpState =
         "1\n2\n0\n" +
         "30000.000000 75000000.000000 0x1dbf -1 -1 0x1 0x0\n0 0 0 0 0 0 0\n" +
-        (_transmit.Enabled ? "1800000.000000 54000000.000000 0x1dbf 5000 100000 0x1 0x0\n" : "") +
+        "1800000.000000 54000000.000000 0x1dbf 5000 100000 0x1 0x0\n" +
         "0 0 0 0 0 0 0\n" +
         "0x1dbf 1\n0 0\n" +
         "0x1dbf 3000\n0 0\n" +
         "0\n0\n0\n0\n0\n0\n0x0\n0x0\n0x0\n0x0\n0x0\n0x0\n" +
-        $"vfo_ops=0x0\nptt_type={(_transmit.Enabled ? "0x1" : "0x0")}\ntargetable_vfo=0x0\n" +
+        "vfo_ops=0x0\nptt_type=0x1\ntargetable_vfo=0x0\n" +
         "has_set_vfo=1\nhas_get_vfo=1\nhas_set_freq=1\nhas_get_freq=1\ntimeout=1000\ndone\n";
 
     private readonly int _listenPort;
     private readonly CatLink _cat;
     private readonly TransmitControl _transmit;
+    private readonly ClientList _clients;
     private readonly ILogger<RigctlServer> _logger;
 
-    public RigctlServer(ServerSettings settings, CatLink cat, TransmitControl transmit, ILogger<RigctlServer> logger)
+    public RigctlServer(ServerSettings settings, CatLink cat, TransmitControl transmit, ClientList clients,
+        ILogger<RigctlServer> logger)
     {
         _listenPort = settings.RigctlPort;
         _cat = cat;
         _transmit = transmit;
+        _clients = clients;
         _logger = logger;
     }
 
@@ -65,7 +69,14 @@ internal sealed class RigctlServer : BackgroundService
     {
         using TcpClient owned = client;
         IPEndPoint? remote = client.Client.RemoteEndPoint as IPEndPoint;
-        Guid id = Guid.NewGuid();
+        using ClientList.Connection? connection = _clients.Open(remote?.Address, ClientList.Connection.Cat, stop);
+        if (connection is null)
+        {
+            return;
+        }
+
+        Guid id = connection.Id;
+        stop = connection.Stopping;
         _logger.LogInformation("CAT client connected: {Remote}", remote);
         try
         {

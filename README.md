@@ -39,7 +39,7 @@ dotnet build host/ScuLan101.slnx
 dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contained false
 ```
 
-**Receive-only test server (on the Pi):** set the variables below, run `ScuLan101.Server`, then open `http://<Pi address>:8080` in a browser on the LAN. There is no login, so don't expose the port to the internet.
+**Server (on the Pi):** install it with `tools/install-server.sh`, then open the dashboard at `http://<Pi address>:8080` in a browser on the LAN. See [docs/dashboard.md](docs/dashboard.md). Don't expose the port to the internet.
 
 **Audio client (on Windows):** double-click `tools/run-client.cmd`, which builds and starts `ScuLan101.Client`. Needs the .NET 10 SDK.
 
@@ -66,9 +66,10 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
 | `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link, e.g. `/dev/ttyACM0` |
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
-| `SCULAN101_WEB_PORT` | `8080` | Port of the receive-only test page (live frequency, meter and receive audio). The enhanced audio link uses the same number over UDP |
+| `SCULAN101_WEB_PORT` | `8080` | Port of the dashboard and the audio. The enhanced audio link uses the same number over UDP |
 | `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl" |
-| `SCULAN101_TX_ENABLE` | (locked) | `1` allows transmitting. Anything else keeps transmit locked. Read [docs/transmit.md](docs/transmit.md) first |
+| `SCULAN101_DATA_FOLDER` | `~/.local/share/sculan101` | Where the server keeps the dashboard's password |
+| `SCULAN101_TX_ENABLE` | (locked) | `1` starts with transmit unlocked. Anything else starts locked. The dashboard can change it while the server runs. Read [docs/transmit.md](docs/transmit.md) first |
 | `SCULAN101_TX_MAX_WATTS` | `5` | Highest power setting allowed while transmitting, 5 to 100. The radio's setting is lowered to this before keying |
 | `SCULAN101_TX_MAX_SECONDS` | `15` | Longest single transmission, 1 to 300. WSPR needs about 115 |
 | `SCULAN101_TX_AUDIO_DEVICE` | same as `SCULAN101_AUDIO_DEVICE` | ALSA device that transmit audio is played into |

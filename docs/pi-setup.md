@@ -11,7 +11,7 @@ How to build the Pi from a blank card. The server itself comes entirely from thi
    - `SCULAN101_AUDIO_DEVICE=hw:CARD=CODEC,DEV=0`
    - the transmit settings: see [transmit.md](transmit.md).
 6. Run `tools/install-server.sh`. It builds the server, installs it and starts it. The first time, it may also ask you to run one command with `sudo`, so that the server starts with the Pi.
-7. Open `http://<the Pi's address>:8080` to check the radio's frequency and sound.
+7. Open `http://<the Pi's address>:8080` to check the radio's frequency and sound. Then set the dashboard's password: see [dashboard.md](dashboard.md).
 
 Reserve the Pi's address in the router, so the clients can always find it.
 
@@ -28,20 +28,14 @@ Reserve the Pi's address in the router, so the clients can always find it.
 
 The program is in `~/.local/share/sculan101/server`, with the version before it in `server.previous`. It reads its settings from `tools/env.local.sh` at each start.
 
-**Transmit is locked unless `SCULAN101_TX_ENABLE=1` is in `tools/env.local.sh`.** To unlock it only until the next reboot, put the setting in a drop-in under `/run`, which is emptied at each start:
-
-```
-mkdir -p $XDG_RUNTIME_DIR/systemd/user/sculan101.service.d
-printf '[Service]\nEnvironment=SCULAN101_TX_ENABLE=1\n' > $XDG_RUNTIME_DIR/systemd/user/sculan101.service.d/transmit.conf
-systemctl --user daemon-reload
-systemctl --user restart sculan101
-```
+Transmit starts locked unless `SCULAN101_TX_ENABLE=1` is in `tools/env.local.sh`. Unlock it from the [dashboard](dashboard.md), which also restarts the server and shuts down the Pi.
 
 Cutting the Pi's power in the middle of a transmission leaves only the radio's own time-out timer to stop it.
 
 ## What isn't in the repository
 
 - `tools/env.local.sh`, which step 5 recreates
+- the dashboard's password, which is set again with a code from the log
 - the SSH key that lets this Pi push to GitHub: make a new one, and remove the old one from the repository's deploy keys
 - Claude Code, its sign-in, its Remote Control service and its project notes
 - the desktop and remote desktop: `sudo apt install xfce4 xfce4-terminal dbus-x11 xrdp xorgxrdp firefox`

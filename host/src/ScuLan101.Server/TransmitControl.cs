@@ -5,6 +5,13 @@ using System.Net;
 namespace ScuLan101.Server;
 
 /// <summary>
+/// One transmission, or a refusal, which has no <paramref name="Seconds"/>. <paramref name="Watts"/>
+/// is the radio's power setting, and <paramref name="Highest"/> its highest meter readings.
+/// </summary>
+internal sealed record TransmitRecord(DateTimeOffset At, IPAddress? From, string Outcome, double? Seconds, long Hertz,
+    int Watts, double AudioPercent, TransmitMeters Highest, int Count);
+
+/// <summary>
 /// The only way to key the radio. Every check here must pass before it transmits, and a
 /// separate watchdog stops it when any of them fails afterwards.
 /// </summary>
@@ -22,13 +29,22 @@ internal sealed class TransmitControl : BackgroundService
     private static readonly TimeSpan _audioLost = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _longestTail = TimeSpan.FromMilliseconds(700);
 
+    private const int HistoryLength = 50;
+
     private readonly CatLink _cat;
+    private readonly ClientList _clients;
     private readonly ILogger<TransmitControl> _logger;
     private readonly TimeSpan _timeLimit;
     private readonly int _maximumWatts;
     private readonly Lock _lock = new();
 
+    private readonly List<TransmitRecord> _history = [];
+    private volatile bool _enabled;
     private volatile bool _keyed;
+    private IPAddress? _keyedFor;
+    private DateTimeOffset _keyedTime;
+    private long _keyedHertz;
+    private int _keyedWatts;
     private bool _mustUnkey;
     private Guid _owner;
     private Guid _mustRelease;
@@ -42,16 +58,18 @@ internal sealed class TransmitControl : BackgroundService
     private bool _stoppedByHand;
     private string _lastEvent = "never keyed";
 
-    public TransmitControl(ServerSettings settings, CatLink cat, ILogger<TransmitControl> logger)
+    public TransmitControl(ServerSettings settings, CatLink cat, ClientList clients, ILogger<TransmitControl> logger)
     {
         _cat = cat;
+        _clients = clients;
         _logger = logger;
-        Enabled = settings.TransmitEnabled;
+        _enabled = settings.TransmitEnabled;
         _maximumWatts = settings.TransmitMaximumWatts;
         _timeLimit = TimeSpan.FromSeconds(settings.TransmitMaximumSeconds);
     }
 
-    public bool Enabled { get; }
+    /// <summary>The master lock. Every restart puts it back to the setting.</summary>
+    public bool Enabled => _enabled;
 
     /// <summary>How much audio is still waiting to be played, so a release can let it finish.</summary>
     public Func<TimeSpan>? AudioWaiting { get; set; }
@@ -90,8 +108,10 @@ internal sealed class TransmitControl : BackgroundService
         {
             return new
             {
-                enabled = Enabled,
+                enabled = _enabled,
                 keyed = _keyed,
+                keyedFor = _keyed ? _clients.NameOf(_keyedFor) : null,
+                stoppedByHand = _stoppedByHand,
                 audioLive = AudioIsLive(_audioNeededToKey),
                 maximumWatts = _maximumWatts,
                 maximumSeconds = (int)_timeLimit.TotalSeconds,
@@ -147,6 +167,7 @@ internal sealed class TransmitControl : BackgroundService
             if (problem is not null)
             {
                 Note(LogLevel.Warning, $"refused: {problem}");
+                RecordRefusal(from, problem);
                 return false;
             }
 
@@ -154,6 +175,10 @@ internal sealed class TransmitControl : BackgroundService
             _highest = new TransmitMeters(0, 0, 0);
             _keyed = true;
             _owner = client;
+            _keyedFor = from;
+            _keyedTime = DateTimeOffset.Now;
+            _keyedHertz = _cat.Status.VfoA;
+            _keyedWatts = 0;
             _keyedAt = _radioCheckedAt = Stopwatch.GetTimestamp();
             _releaseAt = 0;
             Note(LogLevel.Information, $"transmitting for {from}, at most {_maximumWatts} W");
@@ -201,6 +226,68 @@ internal sealed class TransmitControl : BackgroundService
         }
     }
 
+    /// <summary>Stops any transmission and refuses new ones until <see cref="Unlock"/>.</summary>
+    public void Lock(string by)
+    {
+        lock (_lock)
+        {
+            if (_enabled)
+            {
+                _enabled = false;
+                Stop("transmit was locked");
+                Note(LogLevel.Information, $"locked by {by}");
+            }
+        }
+    }
+
+    public void Unlock(string by)
+    {
+        lock (_lock)
+        {
+            if (!_enabled)
+            {
+                _enabled = true;
+                Note(LogLevel.Information, $"unlocked by {by}");
+            }
+        }
+    }
+
+    /// <summary>Locks for something that ends the server. Returns false while the radio transmits.</summary>
+    public bool TryLockWhileIdle(string reason)
+    {
+        lock (_lock)
+        {
+            if (_keyed || _mustUnkey)
+            {
+                return false;
+            }
+
+            Lock(reason);
+            return true;
+        }
+    }
+
+    /// <summary>Stops a transmission if this computer asked for it.</summary>
+    public void StopFor(IPAddress address, string reason)
+    {
+        lock (_lock)
+        {
+            if (address.Equals(_keyedFor))
+            {
+                Stop(reason);
+            }
+        }
+    }
+
+    /// <summary>The latest transmissions and refusals, newest first.</summary>
+    public TransmitRecord[] History()
+    {
+        lock (_lock)
+        {
+            return [.. _history];
+        }
+    }
+
     /// <summary>Returns null when the radio is off, or the reason it isn't.</summary>
     public string? TrySwitchRadioOff()
     {
@@ -243,8 +330,10 @@ internal sealed class TransmitControl : BackgroundService
 
     private void CheckTransmission()
     {
-        if (_cat.Status.Meters is TransmitMeters meters)
+        RadioStatus radio = _cat.Status;
+        if (radio.Meters is TransmitMeters meters)
         {
+            _keyedWatts = radio.PowerWatts;
             _highest = new TransmitMeters(Math.Max(_highest.Power, meters.Power), Math.Max(_highest.Alc, meters.Alc),
                 Math.Max(_highest.Swr, meters.Swr));
         }
@@ -274,7 +363,8 @@ internal sealed class TransmitControl : BackgroundService
 
     private string? WhyNotKey(Guid client, IPAddress? from)
     {
-        return !Enabled ? "transmit is locked on the Pi"
+        return !_enabled ? "transmit is locked on the Pi"
+            : _clients.LevelOf(from) != AccessLevel.Full ? "this computer may only receive"
             : _mustUnkey ? "the radio hasn't confirmed the last release"
             : _keyed ? "another program is transmitting"
             : _stoppedByHand ? "stopped by hand"
@@ -304,9 +394,33 @@ internal sealed class TransmitControl : BackgroundService
         _keyed = false;
         _releaseAt = 0;
         _mustUnkey = true;
+        Record(new TransmitRecord(_keyedTime, _keyedFor, outcome, Stopwatch.GetElapsedTime(_keyedAt).TotalSeconds,
+            _keyedHertz, _keyedWatts, _audioPeak * 100, _highest, 1));
         Note(LogLevel.Information, string.Create(CultureInfo.InvariantCulture,
             $"{outcome}; highest audio {_audioPeak * 100:F1}%, power {_highest.Power}, ALC {_highest.Alc}, SWR {_highest.Swr}"));
         Unkey();
+    }
+
+    /// <summary>A program that keeps asking gets one entry with a count.</summary>
+    private void RecordRefusal(IPAddress? from, string problem)
+    {
+        int count = 1;
+        if (_history.Count > 0 && _history[0] is { Seconds: null } last && last.Outcome == problem && Equals(last.From, from))
+        {
+            count = last.Count + 1;
+            _history.RemoveAt(0);
+        }
+
+        Record(new TransmitRecord(DateTimeOffset.Now, from, problem, null, 0, 0, 0, new TransmitMeters(0, 0, 0), count));
+    }
+
+    private void Record(TransmitRecord record)
+    {
+        _history.Insert(0, record);
+        if (_history.Count > HistoryLength)
+        {
+            _history.RemoveAt(HistoryLength);
+        }
     }
 
     private void Unkey()

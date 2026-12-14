@@ -9,7 +9,7 @@ using ScuLan101.Protocol;
 namespace ScuLan101.Server;
 
 /// <summary>
-/// Serves a test page with the radio's live status and receive audio, and a Hamlib
+/// Serves the dashboard, the radio's audio to and from the Windows client, and a Hamlib
 /// rigctl connection for programs such as WSJT-X. Transmit is locked off by default; see
 /// <see cref="TransmitControl"/>. Still to come: the SCU-LAN10 protocol, raw CAT over the
 /// network, and spectrum frames from the Pico 2W.
@@ -27,6 +27,10 @@ internal static class Program
         builder.WebHost.UseUrls($"http://0.0.0.0:{settings.WebPort}");
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         builder.Services.AddSingleton(settings);
+        builder.Services.AddSingleton<ClientList>();
+        builder.Services.AddSingleton<Accounts>();
+        builder.Services.AddSingleton<PiStatus>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<PiStatus>());
         builder.Services.AddSingleton<AudioCapture>();
         builder.Services.AddSingleton<CatLink>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AudioCapture>());
@@ -43,7 +47,8 @@ internal static class Program
 
         WebApplication app = builder.Build();
         app.UseWebSockets();
-        app.MapGet("/", () => Results.Content(TestPage.Html, "text/html; charset=utf-8"));
+        _ = app.Services.GetRequiredService<Accounts>();
+        Dashboard.Map(app);
         app.MapGet("/status", (AudioCapture audio, CatLink cat, TransmitControl transmit, TransmitAudio transmitAudio) => Results.Json(new
         {
             radio = cat.Status,
@@ -58,20 +63,28 @@ internal static class Program
             transmit.StopByHand();
             return Results.Ok();
         });
-        app.MapPost("/power/on", (HttpContext context, CatLink cat, ILoggerFactory loggers) =>
-            ChangePower(context, "on", cat.TrySwitchOn, loggers));
-        app.MapPost("/power/off", (HttpContext context, TransmitControl transmit, ILoggerFactory loggers) =>
-            ChangePower(context, "off", transmit.TrySwitchRadioOff, loggers));
+        app.MapPost("/power/on", (HttpContext context, CatLink cat, ClientList clients, ILoggerFactory loggers) =>
+            ChangePower(context, "on", cat.TrySwitchOn, clients, loggers));
+        app.MapPost("/power/off", (HttpContext context, TransmitControl transmit, ClientList clients, ILoggerFactory loggers) =>
+            ChangePower(context, "off", transmit.TrySwitchRadioOff, clients, loggers));
         app.Map("/transmit-audio", ReceiveTransmitAudioAsync);
         app.Map("/audio", SendAudioAsync);
         app.Run();
     }
 
-    private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, UdpAudio udp,
+    private static async Task SendAudioAsync(HttpContext context, AudioCapture audio, UdpAudio udp, ClientList clients,
         IHostApplicationLifetime lifetime, ILoggerFactory loggers)
     {
         if (!IsAcceptable(context))
         {
+            return;
+        }
+
+        using ClientList.Connection? connection = clients.Open(context.Connection.RemoteIpAddress,
+            ClientList.Connection.Listening, lifetime.ApplicationStopping);
+        if (connection is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 
@@ -84,8 +97,8 @@ internal static class Program
 
         using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(
-            context.RequestAborted, lifetime.ApplicationStopping);
-        Guid id = Guid.NewGuid();
+            context.RequestAborted, connection.Stopping);
+        Guid id = connection.Id;
         ChannelReader<byte[]> blocks = audio.Subscribe(id);
         try
         {
@@ -159,9 +172,10 @@ internal static class Program
         return socket.SendAsync(Encoding.ASCII.GetBytes(text), WebSocketMessageType.Text, true, stop);
     }
 
-    private static IResult ChangePower(HttpContext context, string wanted, Func<string?> change, ILoggerFactory loggers)
+    private static IResult ChangePower(HttpContext context, string wanted, Func<string?> change, ClientList clients,
+        ILoggerFactory loggers)
     {
-        if (IsForeignPage(context))
+        if (IsForeignPage(context) || clients.LevelOf(context.Connection.RemoteIpAddress) != AccessLevel.Full)
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -173,7 +187,7 @@ internal static class Program
     }
 
     /// <summary>Browsers let any web site send requests here, so accept only our own page.</summary>
-    private static bool IsForeignPage(HttpContext context)
+    internal static bool IsForeignPage(HttpContext context)
     {
         string? origin = context.Request.Headers.Origin;
         return origin is not null && origin != $"{context.Request.Scheme}://{context.Request.Host}";
@@ -192,10 +206,16 @@ internal static class Program
     }
 
     private static async Task ReceiveTransmitAudioAsync(HttpContext context, TransmitAudio audio, TransmitControl control,
-        UdpAudio udp, IHostApplicationLifetime lifetime, ILoggerFactory loggers)
+        UdpAudio udp, ClientList clients, IHostApplicationLifetime lifetime, ILoggerFactory loggers)
     {
         if (!IsAcceptable(context))
         {
+            return;
+        }
+
+        if (clients.LevelOf(context.Connection.RemoteIpAddress) != AccessLevel.Full)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 
@@ -211,9 +231,17 @@ internal static class Program
 
         try
         {
+            using ClientList.Connection? connection = clients.Open(context.Connection.RemoteIpAddress,
+                ClientList.Connection.TransmitAudio, lifetime.ApplicationStopping);
+            if (connection is null)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
             using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
             using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(
-                context.RequestAborted, lifetime.ApplicationStopping);
+                context.RequestAborted, connection.Stopping);
             control.AudioStarted(context.Connection.RemoteIpAddress);
             if (WantsUdp(context))
             {

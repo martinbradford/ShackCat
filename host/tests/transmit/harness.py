@@ -40,7 +40,8 @@ def start_server(max_seconds=6, **extra):
                ALSA_CONFIG_PATH=FOLDER + '/asound.conf',
                SCULAN101_CAT_PORT=open(FOLDER + '/port').read(), SCULAN101_TX_AUDIO_DEVICE='txfile',
                SCULAN101_WEB_PORT=str(WEB), SCULAN101_RIGCTL_PORT=str(RIG), SCULAN101_TX_ENABLE='1',
-               SCULAN101_TX_MAX_SECONDS=str(max_seconds), **extra)
+               SCULAN101_TX_MAX_SECONDS=str(max_seconds), SCULAN101_DATA_FOLDER=FOLDER + '/data')
+    env.update(extra)
     server = subprocess.Popen([DOTNET, SERVER + '/ScuLan101.Server.dll'], env=env,
                               stdout=open(FOLDER + '/server.log', 'a'), stderr=subprocess.STDOUT)
     for _ in range(80):

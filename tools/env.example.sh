@@ -10,7 +10,9 @@ export SCULAN101_PICO_PORT=/dev/ttyACM0
 # export SCULAN101_LISTEN_PORT=
 # export SCULAN101_WEB_PORT=8080
 # export SCULAN101_RIGCTL_PORT=4532
-# Transmit stays locked unless this is exactly 1. See docs/transmit.md first.
+# Where the server keeps the dashboard's password. The default is ~/.local/share/sculan101.
+# export SCULAN101_DATA_FOLDER=
+# Transmit starts locked unless this is exactly 1. See docs/transmit.md first.
 # export SCULAN101_TX_ENABLE=1
 # export SCULAN101_TX_MAX_WATTS=5
 # export SCULAN101_TX_MAX_SECONDS=15

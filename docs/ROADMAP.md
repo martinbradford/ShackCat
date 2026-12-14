@@ -53,6 +53,9 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
 - [x] Run as a systemd service; deployment script in `tools/` ([pi-setup.md](pi-setup.md))
+- [x] Web dashboard: status, transmit lock, connected computers, restart and shutdown, with a password ([dashboard.md](dashboard.md))
+- [x] Transmit safety tests against a simulated radio, in `host/tests/transmit`
+- [ ] User accounts, as on the SCU-LAN10, for friends on the VPN: listen only or transmit ([dashboard.md](dashboard.md#later-user-accounts))
 
 ## Phase 4: Integration
 - [ ] Interop testing with 101Cats

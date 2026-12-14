@@ -14,7 +14,10 @@ internal sealed class ServerSettings
     public int WebPort { get; init; }
     public int RigctlPort { get; init; }
 
-    /// <summary>The master transmit lock. Transmit stays off unless this is exactly "1".</summary>
+    /// <summary>Where the server keeps its own files, such as the dashboard's password.</summary>
+    public string DataFolder { get; init; } = "";
+
+    /// <summary>Whether transmit starts unlocked: only if this is exactly "1". The dashboard can change it afterwards.</summary>
     public bool TransmitEnabled { get; init; }
 
     public string? TransmitAudioDevice { get; init; }
@@ -32,6 +35,8 @@ internal sealed class ServerSettings
             ListenPort = ReadInt("SCULAN101_LISTEN_PORT", 0),
             WebPort = ReadInt("SCULAN101_WEB_PORT", 8080),
             RigctlPort = ReadInt("SCULAN101_RIGCTL_PORT", 4532),
+            DataFolder = ReadString("SCULAN101_DATA_FOLDER") ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sculan101"),
             TransmitEnabled = ReadString("SCULAN101_TX_ENABLE") == "1",
             TransmitAudioDevice = ReadString("SCULAN101_TX_AUDIO_DEVICE") ?? ReadString("SCULAN101_AUDIO_DEVICE"),
             TransmitMaximumWatts = Math.Clamp(ReadInt("SCULAN101_TX_MAX_WATTS", 5), 5, 100),

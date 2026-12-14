@@ -95,6 +95,7 @@ internal sealed class AudioSender
                 _state = socket.HttpStatusCode switch
                 {
                     HttpStatusCode.Locked => "Transmit is locked on the Pi",
+                    HttpStatusCode.Forbidden => "The Pi's dashboard has set this computer to receive only",
                     HttpStatusCode.Conflict => "Another computer is sending transmit audio",
                     _ => ex is OperationCanceledException ? "The Pi isn't accepting audio, retrying" : $"{ex.Message} Retrying",
                 };

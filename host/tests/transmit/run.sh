@@ -25,7 +25,7 @@ run() {
     TEST_LINK="$2" timeout 300 python3 "$here/test_$1.py" || { failed=1; tail -20 "$TEST_FOLDER/server.log"; }
 }
 
-[ $# -gt 0 ] || set -- transmit crash power
+[ $# -gt 0 ] || set -- transmit crash power dashboard
 for test in "$@"; do
     run "$test" tcp
     [ "$test" != transmit ] || run "$test" udp

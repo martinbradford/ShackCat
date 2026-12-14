@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>SCU-LAN101</title>
+<style>
+:root { color-scheme: dark; --page: #12161a; --card: #1c2227; --line: #323b43; --text: #e8ecef; --soft: #a3b0ba;
+  --red: #c62f2f; --red-text: #ff9b94; --green-text: #7fd79a; --amber-text: #f2c46b; --blue: #2d6cb5; }
+* { box-sizing: border-box; }
+body { font: 1rem/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 64rem; padding: 1rem; background: var(--page); color: var(--text); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: 1rem; }
+h1 { font-size: 1.3rem; margin: 0; flex: 1; } h2 { font-size: 1rem; margin: 0 0 .6rem; color: var(--soft); font-weight: 600; }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; min-width: 0; }
+.wide { grid-column: 1 / -1; }
+.freq { font-size: clamp(1.9rem, 8vw, 2.7rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.freq small { font-size: 1.1rem; color: var(--soft); } .state { font-size: 1.5rem; font-weight: 600; } .soft { color: var(--soft); } p { margin: .3rem 0; }
+.good { color: var(--green-text); } .warn { color: var(--amber-text); } .bad { color: var(--red-text); }
+#tx.on { background: #5a1717; border-color: var(--red-text); } #tx.on .soft { color: var(--text); }
+button { font: inherit; padding: .5rem .9rem; border-radius: .4rem; border: 1px solid #55626d; background: #2a3239; color: var(--text); cursor: pointer; }
+button:hover { border-color: var(--text); } button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #8ec2ff; outline-offset: 2px; }
+button.red { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; } button.main { background: var(--blue); border-color: var(--blue); color: #fff; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .8rem; }
+.meter { display: grid; grid-template-columns: 4.5rem 1fr 2.5rem; gap: .6rem; align-items: center; margin-top: .4rem; }
+.meter span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { height: .7rem; background: #0c0f12; border-radius: .35rem; overflow: hidden; } .bar i { display: block; height: 100%; width: 0; background: #5aa2e6; }
+.computer { border-top: 1px solid var(--line); padding: .7rem 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.computer:first-child { border-top: 0; padding-top: 0; } .computer > div:first-child { flex: 1 1 16rem; } .computer .row { margin: 0; }
+.scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .35rem .8rem .35rem 0; border-top: 1px solid var(--line); vertical-align: top; } th { color: var(--soft); font-weight: 500; border-top: 0; white-space: nowrap; }
+td.result { min-width: 13rem; } td.n, th.n { text-align: right; white-space: nowrap; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin: 0; } dt { color: var(--soft); } dd { margin: 0; }
+dialog { background: var(--card); color: var(--text); border: 1px solid #55626d; border-radius: .6rem; width: min(26rem, 92vw); padding: 1.2rem; } dialog::backdrop { background: #000a; }
+dialog h2 { color: var(--text); font-size: 1.15rem; } label { display: block; margin-top: .7rem; }
+input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-radius: .4rem; border: 1px solid #55626d; background: #0c0f12; color: var(--text); }
+#offline { background: #5a1717; padding: .6rem 1rem; border-radius: .4rem; margin-bottom: 1rem; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SCU-LAN101</h1>
+  <span id="who" class="soft"></span>
+  <button id="password" hidden>Change password</button>
+  <button id="sign"></button>
+</header>
+<p id="offline" role="alert" hidden></p>
+<main>
+  <section aria-labelledby="h-radio">
+    <h2 id="h-radio">Radio</h2>
+    <div class="freq" id="vfoA"><span>--</span> <small>MHz</small></div>
+    <p id="radio">Connecting…</p>
+    <p class="soft">VFO B <span id="vfoB">--</span></p>
+    <div id="meters"></div>
+  </section>
+  <section id="tx" aria-labelledby="h-tx">
+    <h2 id="h-tx">Transmit</h2>
+    <div class="state" id="txState" role="status">--</div>
+    <p id="txNote" class="soft"></p>
+    <div class="row">
+      <button class="red" id="stop">Stop transmitting</button>
+      <button id="lock"></button>
+    </div>
+  </section>
+  <section class="wide" aria-labelledby="h-computers">
+    <h2 id="h-computers">Connected computers</h2>
+    <div id="computers"></div>
+  </section>
+  <section class="wide" aria-labelledby="h-recent">
+    <h2 id="h-recent">Recent transmissions</h2>
+    <div class="scroll" id="recent" tabindex="0" role="region" aria-labelledby="h-recent"></div>
+  </section>
+  <section aria-labelledby="h-audio">
+    <h2 id="h-audio">Audio</h2>
+    <dl id="audio"></dl>
+    <div class="row">
+      <button id="listen">Listen in this browser</button>
+      <label style="margin:0">Receiver <select id="channel"><option value="0">Main (left)</option><option value="1">Sub (right)</option></select></label>
+    </div>
+    <p class="soft" id="listening"></p>
+  </section>
+  <section aria-labelledby="h-pi">
+    <h2 id="h-pi">Raspberry Pi</h2>
+    <dl id="pi"></dl>
+    <div class="row">
+      <button id="restart">Restart server</button>
+      <button id="shutdown">Shut down the Pi</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="ask" aria-labelledby="askTitle"><form method="dialog">
+  <h2 id="askTitle"></h2><p id="askText"></p>
+  <div class="row"><button class="red" value="yes" id="askYes"></button><button value="no" autofocus>Cancel</button></div>
+</form></dialog>
+<dialog id="signIn" aria-labelledby="signTitle"><form>
+  <h2 id="signTitle"></h2><p id="signText" class="soft"></p>
+  <input type="text" name="username" value="admin" autocomplete="username" hidden>
+  <label id="codeRow">Set-up code<input id="code" autocomplete="off" maxlength="20"></label>
+  <label id="oldRow">Current password<input id="old" type="password" autocomplete="current-password" maxlength="200"></label>
+  <label><span id="newLabel"></span><input id="new" type="password" maxlength="200"></label>
+  <label id="againRow">The same again<input id="again" type="password" autocomplete="new-password" maxlength="200"></label>
+  <p id="signError" class="bad" role="alert"></p>
+  <div class="row"><button class="main" type="submit">OK</button><button type="button" id="signCancel">Cancel</button></div>
+</form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const mhz = f => (f / 1e6).toFixed(6) + ' MHz';
+let dash = null, offlineNote = null;
+
+function el(tag, text, className) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (className) e.className = className;
+  return e;
+}
+function list(target, rows) {
+  $(target).replaceChildren(...rows.filter(r => r).flatMap(([name, value, style]) => [el('dt', name), el('dd', value, style)]));
+}
+function setMeters(values) {
+  const box = $('meters');
+  if (box.children.length !== values.length) box.replaceChildren(...values.map(() => {
+    const row = el('div', undefined, 'meter'), bar = el('div', undefined, 'bar');
+    bar.append(el('i')); row.append(el('span'), bar, el('span')); return row;
+  }));
+  values.forEach(([name, value], i) => {
+    const [label, bar, number] = box.children[i].children;
+    label.textContent = name; number.textContent = value; bar.firstChild.style.width = `${value / 2.55}%`;
+  });
+}
+function duration(seconds) {
+  const d = Math.floor(seconds / 86400), h = Math.floor(seconds / 3600) % 24, m = Math.floor(seconds / 60) % 60;
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min` : `${Math.floor(seconds)} s`;
+}
+const since = at => duration(Math.max(0, (Date.now() - new Date(at)) / 1000));
+function clock(at) {
+  const t = new Date(at), time = t.toLocaleTimeString();
+  return t.toDateString() === new Date().toDateString() ? time : t.toLocaleDateString() + ' ' + time;
+}
+
+async function send(path, body) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(10000) });
+    return { ok: r.ok, code: r.status, text: r.ok ? '' : (await r.text() || `error ${r.status}`) };
+  } catch { return { ok: false, code: 0, text: 'the Pi did not answer' }; }
+}
+function ask(title, text, yes) {
+  $('askTitle').textContent = title; $('askText').textContent = text; $('askYes').textContent = yes;
+  $('ask').returnValue = 'no'; $('ask').showModal();
+  return new Promise(done => $('ask').addEventListener('close', () => done($('ask').returnValue === 'yes'), { once: true }));
+}
+async function tell(title, text) { await ask(title, text, 'OK'); }
+
+// Shows the password box in one of its three forms. Resolves to true once signed in.
+function signIn(change) {
+  const first = !change && dash?.setupNeeded;
+  $('signTitle').textContent = change ? 'Change the password' : first ? 'Choose the dashboard password' : 'Sign in';
+  $('signText').textContent = first
+    ? 'This is needed to unlock transmit, disconnect computers, restart the server or shut down the Pi. The set-up code is in the server\'s log on the Pi.'
+    : change ? 'Every other browser will be signed out.' : '';
+  $('codeRow').hidden = !first; $('oldRow').hidden = !change; $('againRow').hidden = !(first || change);
+  $('newLabel').textContent = first || change ? 'New password, at least 8 characters' : 'Password';
+  $('new').autocomplete = first || change ? 'new-password' : 'current-password';
+  for (const id of ['code', 'old', 'new', 'again']) $(id).value = '';
+  $('signError').textContent = '';
+  $('signIn').showModal();
+  (first ? $('code') : change ? $('old') : $('new')).focus();
+  return new Promise(done => {
+    let ok = false;
+    $('signIn').querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      if ((first || change) && $('new').value !== $('again').value) { $('signError').textContent = 'The two passwords are different.'; return; }
+      $('signError').textContent = 'Checking…';
+      const r = await send(first ? '/api/first-password' : change ? '/api/password' : '/api/sign-in',
+        { code: $('code').value, oldPassword: $('old').value, password: $('new').value });
+      if (r.ok) { ok = true; await refresh(); $('signIn').close(); }
+      else $('signError').textContent = r.text[0].toUpperCase() + r.text.slice(1) + '.';
+    };
+    $('signIn').addEventListener('close', () => {
+      for (const id of ['code', 'old', 'new', 'again']) $(id).value = '';
+      done(ok);
+    }, { once: true });
+  });
+}
+// Does something that needs the password, asking for it first if necessary.
+async function admin(path, body) {
+  if (!dash?.signedIn && !await signIn()) return false;
+  let r = await send(path, body);
+  if (r.code === 401) { if (!await signIn()) return false; r = await send(path, body); }
+  if (!r.ok) await tell('That didn\'t work', r.text[0].toUpperCase() + r.text.slice(1) + '.');
+  await refresh();
+  return r.ok;
+}
+
+function showStatus(s) {
+  const r = s.radio, t = s.transmit, a = s.transmitAudio;
+  $('vfoA').firstChild.textContent = r.radioOn ? (r.vfoA / 1e6).toFixed(6) : '--';
+  $('vfoB').textContent = r.radioOn ? mhz(r.vfoB) : '--';
+  $('radio').textContent = r.radioOn ? `${r.mode}, ${r.transmitting ? 'transmitting' : 'receiving'}, set to ${r.powerWatts} W`
+    : 'Switched off, or not answering';
+  $('radio').className = r.radioOn ? '' : 'warn';
+  setMeters(r.meters ? [['Power', r.meters.power], ['ALC', r.meters.alc], ['SWR', r.meters.swr]] : [['Signal', r.meter]]);
+
+  const on = t.keyed || r.transmitting;
+  $('tx').className = on ? 'on' : '';
+  $('txState').textContent = t.keyed ? `Transmitting for ${t.keyedFor}` : on ? 'Transmitting from the radio itself'
+    : t.enabled ? 'Unlocked, not transmitting' : 'Locked';
+  $('txState').className = 'state ' + (on ? '' : t.enabled ? 'warn' : 'good');
+  $('txNote').textContent = (t.stoppedByHand && a.connected ? 'Stopped by hand: stop and start the client\'s audio to transmit again. ' : '')
+    + `Limits: ${t.maximumWatts} W, ${t.maximumSeconds} s each time. Last event: ${t.lastEvent.split(';')[0]}.`;
+  $('lock').textContent = t.enabled ? 'Lock transmit' : 'Unlock transmit…';
+  $('lock').dataset.unlock = t.enabled ? '' : 'yes';
+
+  list('audio', [
+    ['From the radio', s.audio.running ? `Running, ${s.audio.overruns} interruptions` : 'Stopped', s.audio.running ? 'good' : 'warn'],
+    ['To the radio', a.connected ? `Connected, buffer ${a.bufferMs} ms, ${a.gaps} gaps` : 'No computer is sending'],
+  ]);
+}
+function showDash() {
+  $('sign').textContent = dash.signedIn ? 'Sign out' : dash.setupNeeded ? 'Set the password' : 'Sign in';
+  $('who').textContent = dash.signedIn ? 'Signed in' : '';
+  $('password').hidden = !dash.signedIn;
+  showComputers(); showRecent();
+  const p = dash.pi, part = (v, unit) => v == null ? 'unknown' : `${v.toFixed(0)}${unit}`;
+  list('pi', [
+    ['Temperature', part(p.temperature, ' °C'), p.temperature >= 75 ? 'bad' : ''],
+    ['Processor', part(p.load, '% busy')], ['Memory', part(p.memory, '% used')],
+    ['Memory card', part(p.disk, '% full'), p.disk >= 90 ? 'bad' : ''],
+    p.lowVoltage != null && ['Power supply', p.lowVoltage ? 'Voltage too low' : p.lowVoltageBefore ? 'Good now, was too low earlier' : 'Good',
+      p.lowVoltage ? 'bad' : p.lowVoltageBefore ? 'warn' : 'good'],
+    ['Pi running for', duration(p.upSeconds)], ['Server running for', since(dash.server.started)], ['Server version', dash.server.version],
+  ]);
+}
+const LEVELS = { Full: '', ReceiveOnly: 'Receive only', Blocked: 'Disconnected, and kept out' };
+let shownComputers = '', shownRecent = '';
+function showComputers() {
+  // Redrawn only when something changed, so that a button can't move or lose focus while in use.
+  const key = JSON.stringify(dash.computers) + Math.floor(Date.now() / 60000);
+  if (key === shownComputers) return;
+  shownComputers = key;
+  const rows = dash.computers.map(c => {
+    const row = el('div', undefined, 'computer'), about = el('div'), name = el('div'), buttons = el('div', undefined, 'row');
+    name.append(el('strong', c.name));
+    if (c.name !== c.address) name.append(el('span', ' ' + c.address, 'soft'));
+    if (c.you) name.append(el('span', ' (this computer)', 'soft'));
+    if (LEVELS[c.level]) name.append(el('span', ' ' + LEVELS[c.level], 'warn'));
+    about.append(name, el('div', c.connections.map(x => `${x.purpose}, ${since(x.since)}`).join(' · ') || 'Not connected', 'soft'));
+    const add = (text, level, question, yes) => {
+      const b = el('button', text);
+      b.onclick = async () => { if (!question || await ask(`${text}: ${c.name}`, question, yes)) admin('/api/clients/level', { address: c.address, level }); };
+      buttons.append(b);
+    };
+    if (c.level !== 'Full') add(c.level === 'Blocked' ? 'Let back in' : 'Allow transmit', 'Full');
+    if (c.level !== 'ReceiveOnly') add('Receive only', 'ReceiveOnly');
+    if (c.level !== 'Blocked') add('Disconnect', 'Blocked',
+      'It loses its audio and radio control, and can\'t come back until you press Let back in or the server restarts.', 'Disconnect');
+    row.append(about, buttons);
+    return row;
+  });
+  $('computers').replaceChildren(...(rows.length ? rows : [el('p', 'Nothing is connected.', 'soft')]));
+}
+function showRecent() {
+  const key = JSON.stringify(dash.transmissions);
+  if (key === shownRecent) return;
+  shownRecent = key;
+  if (!dash.transmissions.length) { $('recent').replaceChildren(el('p', 'None since the server started.', 'soft')); return; }
+  const table = el('table'), head = el('tr');
+  for (const [h, c] of [['Time'], ['Computer'], ['Result'], ['Length', 'n'], ['Frequency', 'n'], ['Power', 'n'], ['Audio', 'n'], ['ALC', 'n'], ['SWR', 'n']]) {
+    const th = el('th', h, c); th.scope = 'col'; head.append(th);
+  }
+  table.append(head);
+  for (const t of dash.transmissions) {
+    const tr = el('tr');
+    tr.append(el('td', clock(t.at)), el('td', t.who));
+    if (t.refused) tr.append(el('td', `Refused${t.count > 1 ? ` ${t.count} times` : ''}: ${t.outcome}`, 'result warn'),
+      ...Array.from({ length: 6 }, () => el('td', '', 'n')));
+    else tr.append(el('td', t.outcome[0].toUpperCase() + t.outcome.slice(1), t.outcome.startsWith('stopped') ? 'result warn' : 'result'),
+      el('td', t.seconds.toFixed(1) + ' s', 'n'), el('td', mhz(t.hertz), 'n'), el('td', t.watts ? t.watts + ' W' : '', 'n'),
+      el('td', t.audio.toFixed(0) + '%', 'n'), el('td', t.alc, 'n'), el('td', t.swr, 'n'));
+    table.append(tr);
+  }
+  $('recent').replaceChildren(table, el('p', 'Power is the radio\'s setting. ALC and SWR are its highest meter readings, from 0 to 255.', 'soft'));
+}
+
+async function get(path) {
+  const r = await fetch(path, { signal: AbortSignal.timeout(3000) });
+  if (!r.ok) throw new Error();
+  return r.json();
+}
+async function refresh() { try { dash = await get('/api/dashboard'); showDash(); } catch { /* poll reports it */ } }
+async function poll() {
+  try {
+    const s = await get('/status');
+    overruns = s.audio.overruns;
+    showStatus(s);
+    if (!$('offline').hidden) { $('offline').hidden = true; offlineNote = null; }
+  } catch {
+    $('offline').textContent = offlineNote ?? 'Cannot reach the Pi. What you see below is out of date.';
+    $('offline').hidden = false;
+  }
+  setTimeout(poll, 300);
+}
+async function pollDash() { await refresh(); setTimeout(pollDash, 2000); }
+
+$('stop').onclick = async () => { const r = await send('/transmit/stop'); if (!r.ok) tell('Not stopped', r.text); };
+$('lock').onclick = async () => {
+  if ($('lock').dataset.unlock) {
+    if (await ask('Unlock transmit?', 'Connected computers can then transmit, until you lock it again or the server restarts. Check the antenna or dummy load first.', 'Unlock'))
+      admin('/api/transmit/unlock');
+  } else { const r = await send('/api/transmit/lock'); if (!r.ok) tell('Not locked', r.text); }
+};
+$('sign').onclick = async () => { if (dash?.signedIn) { await send('/api/sign-out'); refresh(); } else signIn(); };
+$('password').onclick = () => signIn(true);
+$('signCancel').onclick = () => $('signIn').close();
+$('restart').onclick = async () => {
+  if (await ask('Restart the server?', 'Everyone loses audio and radio control for about 10 seconds. Transmit may be locked afterwards.', 'Restart')
+    && await admin('/api/server/restart')) offlineNote = 'The server is restarting. This takes about 10 seconds.';
+};
+$('shutdown').onclick = async () => {
+  if (await ask('Shut down the Pi?', 'It can\'t be started again from here: its power has to be switched off and on. Wait 20 seconds before switching it off.', 'Shut down')
+    && await admin('/api/pi/shutdown')) offlineNote = 'The Pi is shutting down. Wait 20 seconds before switching off its power.';
+};
+
+// Plain Web Audio scheduling: AudioWorklet is unavailable on http:// LAN addresses.
+const TARGET = 0.08;
+let ctx = null, ws = null, next = 0, last = 0, lost = 0, late = 0, overruns = 0, skips = 0, catchingUp = false;
+function play(buf) {
+  const seq = new DataView(buf).getUint32(0, true);
+  if (last && seq !== last + 1) lost += seq - last - 1;
+  last = seq;
+  const pcm = new Int16Array(buf, 4), n = pcm.length / 2, c = +$('channel').value;
+  const now = ctx.currentTime;
+  if (next < now) { if (next) late++; next = now + TARGET; }
+  // Too far behind (start-up burst, or the two sound clocks drifting): skip ahead to the target delay.
+  if (!catchingUp && next > now + TARGET + 0.08) { catchingUp = true; skips++; }
+  if (catchingUp) { if (next > now + TARGET) return; catchingUp = false; }
+  const b = ctx.createBuffer(1, n, 48000), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = pcm[2 * i + c] / 32768;
+  const src = ctx.createBufferSource();
+  src.buffer = b; src.connect(ctx.destination); src.start(next);
+  next += n / 48000;
+}
+function stopListening() {
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  if (ctx) { ctx.close(); ctx = null; }
+  $('listen').textContent = 'Listen in this browser'; $('listening').textContent = '';
+}
+$('listen').onclick = () => {
+  if (ws) { stopListening(); return; }
+  ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+  next = last = lost = late = skips = 0; catchingUp = false;
+  ws = new WebSocket(`ws://${location.host}/audio`);
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = e => play(e.data);
+  ws.onclose = () => { stopListening(); $('listening').textContent = 'The Pi ended the audio.'; };
+  $('listen').textContent = 'Stop listening';
+};
+setInterval(() => {
+  if (ctx && ws) $('listening').textContent =
+    `${Math.max(0, (next - ctx.currentTime) * 1000).toFixed(0)} ms buffered, ${lost} blocks lost, ${late} gaps, ${skips} skips`;
+}, 500);
+poll(); pollDash();
+</script>
+</body>
+</html>
