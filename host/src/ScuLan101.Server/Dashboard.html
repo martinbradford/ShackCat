@@ -159,7 +159,7 @@ function signIn(change) {
   const first = !change && dash?.setupNeeded;
   $('signTitle').textContent = change ? 'Change the password' : first ? 'Choose the dashboard password' : 'Sign in';
   $('signText').textContent = first
-    ? 'This is needed to unlock transmit, disconnect computers, restart the server or shut down the Pi. The set-up code is in the server\'s log on the Pi.'
+    ? 'This is needed to unlock transmit, disconnect computers, restart the server or shut down the Pi. To see the set-up code, run this in a terminal on the Pi and use the last code shown:  journalctl | grep "setting one"'
     : change ? 'Every other browser will be signed out.' : '';
   $('codeRow').hidden = !first; $('oldRow').hidden = !change; $('againRow').hidden = !(first || change);
   $('newLabel').textContent = first || change ? 'New password, at least 8 characters' : 'Password';
