@@ -44,21 +44,25 @@ The client records every pause over 40 ms, from the network or the sound card, s
 
 ## Automatic buffer size
 
-`JitterBuffer.Automatic` remembers how deeply each pause of the last 10 minutes drained the buffer, and picks the smallest size, from 40 to 500 ms, that would have left no more than the accepted number of gaps. 20 ms is added on top. It is on by default, in the client for receive and on the Pi for transmit.
+`JitterBuffer.Automatic` remembers how deeply each pause of the last 10 minutes drained the buffer, and picks the smallest size, from 40 to 500 ms, that would have kept the total silence within the accepted amount. 20 ms is added on top. It is on by default, in the client for receive and on the Pi for transmit.
 
-- **Accept gaps** in the client sets the number, 3 by default. With 0 it covers the longest pause it has seen, which suits a link where every gap matters. The Pi uses 0 for transmit audio.
+- **Accept** in the client sets the silence allowed in 10 minutes, 500 ms by default. Many short gaps count the same as one long one of that total length. With 0 it covers the longest pause it has seen. The Pi uses 0 for transmit audio.
+- There is no separate limit on the length of a single gap: that would tie the buffer to the longest pause again.
 - If a gap shows the buffer is too small, it grows at once. Otherwise it changes by playing at most 0.05% fast or slow, which moves a 1500 Hz tone by less than 1 Hz. Shrinking uses 0.025%, 15 ms a minute, and waits for the first 2 minutes.
 - Pauses over 600 ms count as lost connections and are ignored.
 
-The first version covered the single longest pause of 15 minutes and shrank by 5 ms a minute. On 2026-12-14 that held the laptop at 316 to 326 ms over 5G because of a few early pauses. Both versions were then simulated on the pauses logged that day, as average size and total gaps:
+The first version covered the single longest pause of 15 minutes and shrank by 5 ms a minute. On 2026-12-14 that held the laptop at 316 to 326 ms over 5G because of a few early pauses. A second version limited the number of gaps, but took no account of their length. The present one was simulated on the pauses logged that day, as average size and silence per 10 minutes:
 
-| Pauses | First version | Accept 0 | Accept 1 | Accept 3 | Accept 5 |
-|---|---|---|---|---|---|
-| 5G hotspot, 19 min | 336 ms, 3 | 318 ms, 3 | 215 ms, 4 | 164 ms, 6 | 159 ms, 8 |
-| Laptop on house Wi-Fi, 104 min | 275 ms, 6 | 237 ms, 10 | 176 ms, 20 | 140 ms, 31 | 119 ms, 46 |
-| Wired, 45 to 71 ms every 2 to 92 s, 60 min (made up) | 97 ms, 1 | 96 ms, 1 | 91 ms, 1 | 86 ms, 5 | 81 ms, 10 |
+| Pauses | Accept 0 | Accept 250 | Accept 500 | Accept 1000 |
+|---|---|---|---|---|
+| 5G hotspot, 38 min | 211 ms, 79 | 138 ms, 253 | 112 ms, 395 | 88 ms, 689 |
+| Laptop on house Wi-Fi, 104 min | 237 ms, 83 | 125 ms, 250 | 91 ms, 427 | 63 ms, 763 |
 
-The log keeps only the last five pauses before each report, so the real links are somewhat worse than these runs. Most gaps come in the first minutes, while the buffer learns the link.
+The log keeps only the last five pauses before each report, so the real links are worse than these runs.
+
+### What causes the laptop's pauses over a phone hotspot
+
+Pauses of about 100 to 200 ms come once a minute. Turning off Windows' Wi-Fi scanning on 2026-12-14 made no difference. Waking the phone at about 17:13:35 brought a run of pauses of 200 to 351 ms, with no packets lost. The phone is therefore a suspect, as well as the 5G network and the laptop. A USB cable to the phone has not been tried yet.
 
 ## UDP audio link
 

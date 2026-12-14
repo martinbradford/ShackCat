@@ -2,7 +2,7 @@ namespace ScuLan101.Protocol;
 
 /// <summary>A snapshot of how the buffer is doing. Times are in milliseconds.</summary>
 public readonly record struct BufferStats(
-    double LevelMs, double LowestMs, long BlocksLost, long Gaps, long Skips, double DriftPpm, bool Playing);
+    double LevelMs, double LowestMs, long BlocksLost, long Gaps, long Skips, double SilenceMs, double DriftPpm, bool Playing);
 
 /// <summary>
 /// Holds a little audio between the network and the sound card, so short pauses in either
@@ -13,8 +13,8 @@ public readonly record struct BufferStats(
 /// The radio's sound clock and the PC's never match exactly, so the buffer would slowly
 /// fill or drain. Read plays very slightly fast or slow (at most 0.05%) to hold the level.
 /// When <see cref="Automatic"/> is set, the buffer also chooses its own size. It remembers how
-/// deeply each pause of the last 10 minutes drained it, and leaves uncovered only as many as
-/// <see cref="AcceptedGaps"/> allows. It moves there by the same slight change of speed,
+/// deeply each pause of the last 10 minutes drained it, and leaves uncovered only as much as
+/// <see cref="AcceptedSilenceMs"/> allows. It moves there by the same slight change of speed,
 /// slowly enough not to upset modes such as FT8 and WSPR. After a gap, when there is silence
 /// anyway, it grows at once if it needs to.
 /// </remarks>
@@ -50,7 +50,7 @@ public sealed class JitterBuffer
     // How many pauses of each length, in milliseconds, for each minute and altogether.
     private readonly int[,] _pauses = new int[Periods, (LongestPauseFrames / FramesPerMs) + 1];
     private readonly int[] _allPauses = new int[(LongestPauseFrames / FramesPerMs) + 1];
-    private int _acceptedGaps;
+    private int _acceptedSilenceMs;
     private double _wantedFrames = SmallestFrames;
     private double _pauseDepth;
     private long _settlingFrames;
@@ -74,6 +74,7 @@ public sealed class JitterBuffer
     private long _blocksLost;
     private long _gaps;
     private long _skips;
+    private long _silentFrames;
 
     public JitterBuffer(int targetMs)
     {
@@ -127,23 +128,24 @@ public sealed class JitterBuffer
     }
 
     /// <summary>
-    /// How many gaps the automatic size may allow in 10 minutes. With 0 it covers every pause it
-    /// has seen. More gives a smaller buffer, by not chasing the few longest pauses.
+    /// How much silence, in milliseconds, the automatic size may allow in 10 minutes. With 0 it
+    /// covers every pause it has seen. More gives a smaller buffer. Many short gaps cost no more
+    /// than one long one of the same total length.
     /// </summary>
-    public int AcceptedGaps
+    public int AcceptedSilenceMs
     {
         get
         {
             lock (_lock)
             {
-                return _acceptedGaps;
+                return _acceptedSilenceMs;
             }
         }
         set
         {
             lock (_lock)
             {
-                _acceptedGaps = Math.Max(0, value);
+                _acceptedSilenceMs = Math.Max(0, value);
                 ChooseSize();
             }
         }
@@ -170,6 +172,7 @@ public sealed class JitterBuffer
             _blocksLost = 0;
             _gaps = 0;
             _skips = 0;
+            _silentFrames = 0;
             _lowestLevel = double.MaxValue;
         }
     }
@@ -180,7 +183,7 @@ public sealed class JitterBuffer
         {
             double lowest = _lowestLevel == double.MaxValue ? 0 : _lowestLevel;
             return new BufferStats(Level / FramesPerMs, lowest / FramesPerMs, _blocksLost, _gaps, _skips,
-                _correction * 1e6, _playing);
+                (double)_silentFrames / FramesPerMs, _correction * 1e6, _playing);
         }
     }
 
@@ -276,6 +279,8 @@ public sealed class JitterBuffer
 
             if (!_playing)
             {
+                // Silence before the first sound isn't a gap.
+                _silentFrames += _everPlayed ? frames : 0;
                 output.Clear();
                 return;
             }
@@ -296,6 +301,7 @@ public sealed class JitterBuffer
                 if (_everPlayed)
                 {
                     _gaps++;
+                    _silentFrames += frames;
                     _starved = true;
                     _starvedFrames = _smoothedLevel;
                 }
@@ -391,14 +397,22 @@ public sealed class JitterBuffer
         _pauseDepth = 0;
     }
 
-    /// <summary>The size that would have left no more than the accepted number of gaps.</summary>
+    /// <summary>The size that would have kept the silence within the accepted amount.</summary>
     private void ChooseSize()
     {
         int uncovered = 0;
+        int silence = 0;
         int milliseconds = _allPauses.Length - 1;
-        while (milliseconds > 0 && uncovered + _allPauses[milliseconds] <= _acceptedGaps)
+        while (milliseconds > 0)
         {
+            // One millisecond less of buffer adds one to the gap from every longer pause.
             uncovered += _allPauses[milliseconds];
+            if (silence + uncovered > _acceptedSilenceMs)
+            {
+                break;
+            }
+
+            silence += uncovered;
             milliseconds--;
         }
 

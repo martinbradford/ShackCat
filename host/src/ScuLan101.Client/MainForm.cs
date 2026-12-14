@@ -26,7 +26,7 @@ internal sealed class MainForm : Form
     private readonly ComboBox _linkChoice = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _bufferMs = new() { Minimum = 20, Maximum = 500, Increment = 10 };
     private readonly CheckBox _automatic = new() { Text = "Automatic", AutoSize = true, Margin = new Padding(12, 3, 3, 3) };
-    private readonly NumericUpDown _gaps = new() { Minimum = 0, Maximum = ClientSettings.MaximumGaps, Width = 60 };
+    private readonly NumericUpDown _silence = new() { Minimum = 0, Maximum = ClientSettings.MaximumSilenceMs, Increment = 100, Width = 80 };
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
@@ -84,8 +84,8 @@ internal sealed class MainForm : Form
         bufferSize.Controls.AddRange([_bufferMs, _automatic]);
         AddRow(table, "Buffer (ms)", bufferSize);
         FlowLayoutPanel accepted = new() { AutoSize = true };
-        accepted.Controls.AddRange([_gaps, new Label { Text = "in 10 minutes, for a smaller automatic buffer", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }]);
-        AddRow(table, "Accept gaps", accepted);
+        accepted.Controls.AddRange([_silence, new Label { Text = "ms lost in 10 minutes, for a smaller buffer", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }]);
+        AddRow(table, "Accept", accepted);
         AddRow(table, "Link", _link);
         AddRow(table, "Buffer now", _bufferNow);
         AddRow(table, "Counts", _counts);
@@ -106,8 +106,8 @@ internal sealed class MainForm : Form
         _bufferMs.Value = _settings.BufferMs;
         _automatic.Checked = _settings.AutomaticBuffer;
         _bufferMs.Enabled = !_automatic.Checked;
-        _gaps.Value = _settings.AcceptedGaps;
-        _gaps.Enabled = _automatic.Checked;
+        _silence.Value = _settings.AcceptedSilenceMs;
+        _silence.Enabled = _automatic.Checked;
         _channel.Items.AddRange([ChannelChoice.Left, ChannelChoice.Right, ChannelChoice.Both]);
         _channel.SelectedIndex = 0;
         LoadOutputs();
@@ -118,7 +118,7 @@ internal sealed class MainForm : Form
         _channel.SelectedIndexChanged += (_, _) => ApplyChannel();
         _bufferMs.ValueChanged += (_, _) => ApplyBuffer();
         _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
-        _gaps.ValueChanged += (_, _) => ApplyGaps();
+        _silence.ValueChanged += (_, _) => ApplySilence();
         _linkChoice.SelectionChangeCommitted += (_, _) => ChangeLink();
         _output.DropDown += (_, _) => LoadOutputs();
         _input.DropDown += (_, _) => LoadInputs();
@@ -424,7 +424,7 @@ internal sealed class MainForm : Form
         _settings.OutputDevice = (string)_output.SelectedItem!;
         _settings.BufferMs = (int)_bufferMs.Value;
         _settings.AutomaticBuffer = _automatic.Checked;
-        _settings.AcceptedGaps = (int)_gaps.Value;
+        _settings.AcceptedSilenceMs = (int)_silence.Value;
         _settings.Save();
         try
         {
@@ -454,7 +454,7 @@ internal sealed class MainForm : Form
     private void StartAudio(string server)
     {
         _pauses.Reset();
-        _buffer = new JitterBuffer(_settings.BufferMs) { Automatic = _automatic.Checked, AcceptedGaps = (int)_gaps.Value };
+        _buffer = new JitterBuffer(_settings.BufferMs) { Automatic = _automatic.Checked, AcceptedSilenceMs = (int)_silence.Value };
         _source = new PlaybackSource(_buffer, _pauses) { Channel = (ChannelChoice)_channel.SelectedItem! };
         WasapiOut player = new(FindOutput(_settings.OutputDevice), AudioClientShareMode.Shared, true, SoundCardMs);
         _player = player;
@@ -522,7 +522,7 @@ internal sealed class MainForm : Form
     {
         _settings.BufferMs = (int)_bufferMs.Value;
         _settings.AutomaticBuffer = _automatic.Checked;
-        _settings.AcceptedGaps = (int)_gaps.Value;
+        _settings.AcceptedSilenceMs = (int)_silence.Value;
         _settings.Save();
     }
 
@@ -558,18 +558,18 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void ApplyGaps()
+    private void ApplySilence()
     {
         if (_buffer is not null)
         {
-            _buffer.AcceptedGaps = (int)_gaps.Value;
+            _buffer.AcceptedSilenceMs = (int)_silence.Value;
         }
     }
 
     private void ApplyAutomatic()
     {
         _bufferMs.Enabled = !_automatic.Checked;
-        _gaps.Enabled = _automatic.Checked;
+        _silence.Enabled = _automatic.Checked;
         if (_buffer is not null)
         {
             _buffer.Automatic = _automatic.Checked;
@@ -592,7 +592,7 @@ internal sealed class MainForm : Form
         TimeSpan elapsed = DateTime.UtcNow - _startedUtc;
         _link.Text = _receiver.State;
         _bufferNow.Text = $"{stats.LevelMs:F0} ms, lowest {stats.LowestMs:F0} ms, clock correction {stats.DriftPpm:F0} ppm";
-        _counts.Text = $"{stats.Gaps} gaps, {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}"
+        _counts.Text = $"{stats.Gaps} gaps ({stats.SilenceMs:F0} ms), {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}"
             + (_receiver.Packets is PacketStats packets
                 ? $"\nPackets: {packets.Lost} lost of {packets.Received + packets.Lost}, {packets.Repaired} repaired"
                 : "");
