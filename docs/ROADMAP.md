@@ -43,6 +43,8 @@ Tick items as they are finished. Notes and findings go in the linked docs.
   - each client can be set to receive only
   - a list of connected clients, with the ability to disconnect one remotely, from the Pi's web page or the controlling client
 - [x] Audio over UDP as a second choice of link, each block repeated 20 ms later, so that lost packets cause no pause ([audio.md](audio.md#udp-audio-link))
+- [x] Automatic buffer sized by the number of gaps accepted, instead of the longest pause
+- [ ] Choose the accepted gaps from the radio's mode: few for FT8 and WSPR, more for CW and voice, where delay matters most
 - [ ] Compare the UDP link with TCP on the shack PC and on the laptop over 5G
 - [ ] Consider Opus compression for slow links, checking FT8 and WSPR decoding
 - [x] Self-tuning audio buffers, receive and transmit, with a fixed option

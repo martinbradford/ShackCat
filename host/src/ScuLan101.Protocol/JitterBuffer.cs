@@ -12,10 +12,11 @@ public readonly record struct BufferStats(
 /// <remarks>
 /// The radio's sound clock and the PC's never match exactly, so the buffer would slowly
 /// fill or drain. Read plays very slightly fast or slow (at most 0.05%) to hold the level.
-/// When <see cref="Automatic"/> is set, the buffer also chooses its own size: enough to
-/// cover the longest pause of the last 15 minutes. It moves there by the same slight change
-/// of speed, slowly enough not to upset modes such as FT8 and WSPR. After a gap, when there
-/// is silence anyway, it grows at once.
+/// When <see cref="Automatic"/> is set, the buffer also chooses its own size. It remembers how
+/// deeply each pause of the last 10 minutes drained it, and leaves uncovered only as many as
+/// <see cref="AcceptedGaps"/> allows. It moves there by the same slight change of speed,
+/// slowly enough not to upset modes such as FT8 and WSPR. After a gap, when there is silence
+/// anyway, it grows at once if it needs to.
 /// </remarks>
 public sealed class JitterBuffer
 {
@@ -37,11 +38,22 @@ public sealed class JitterBuffer
     private const int LargestFrames = 500 * FramesPerMs;
     private const int LongestPauseFrames = 600 * FramesPerMs;
     private const double GrowthRate = 400e-6;
-    private const double ShrinkRate = 80e-6;
+    private const double ShrinkRate = 250e-6;
     private const int PeriodFrames = 60 * SampleRate;
+    private const int Periods = 10;
+
+    // Long enough to see what a new link is like before making the buffer smaller.
+    private const int SettlingFrames = 2 * PeriodFrames;
 
     private readonly Lock _lock = new();
-    private readonly double[] _deepest = new double[15];
+
+    // How many pauses of each length, in milliseconds, for each minute and altogether.
+    private readonly int[,] _pauses = new int[Periods, (LongestPauseFrames / FramesPerMs) + 1];
+    private readonly int[] _allPauses = new int[(LongestPauseFrames / FramesPerMs) + 1];
+    private int _acceptedGaps;
+    private double _wantedFrames = SmallestFrames;
+    private double _pauseDepth;
+    private long _settlingFrames;
     private readonly float[] _samples = new float[Capacity * Channels];
     private long _written;
     private double _position;
@@ -110,6 +122,29 @@ public sealed class JitterBuffer
             {
                 _automatic = value;
                 ForgetPauses();
+            }
+        }
+    }
+
+    /// <summary>
+    /// How many gaps the automatic size may allow in 10 minutes. With 0 it covers every pause it
+    /// has seen. More gives a smaller buffer, by not chasing the few longest pauses.
+    /// </summary>
+    public int AcceptedGaps
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _acceptedGaps;
+            }
+        }
+        set
+        {
+            lock (_lock)
+            {
+                _acceptedGaps = Math.Max(0, value);
+                ChooseSize();
             }
         }
     }
@@ -292,8 +327,14 @@ public sealed class JitterBuffer
         if (_periodFrames >= PeriodFrames)
         {
             _periodFrames = 0;
-            _period = (_period + 1) % _deepest.Length;
-            _deepest[_period] = 0;
+            _period = (_period + 1) % Periods;
+            for (int i = 0; i < _allPauses.Length; i++)
+            {
+                _allPauses[i] -= _pauses[_period, i];
+                _pauses[_period, i] = 0;
+            }
+
+            ChooseSize();
         }
 
         bool gapEnded = false;
@@ -305,34 +346,73 @@ public sealed class JitterBuffer
             {
                 _starved = false;
                 NotePause(_starvedFrames);
+                EndPause();
             }
         }
 
+        _settlingFrames = Math.Max(0, _settlingFrames - frames);
         if (!_automatic)
         {
             return;
         }
 
-        double wanted = Math.Clamp(_deepest.Max() + HeadroomFrames, SmallestFrames, LargestFrames);
+        double shrink = _settlingFrames > 0 ? 0 : frames * ShrinkRate;
         _targetFrames = gapEnded
-            ? Math.Max(wanted, _targetFrames)
-            : Math.Clamp(wanted, _targetFrames - (frames * ShrinkRate), _targetFrames + (frames * GrowthRate));
+            ? Math.Max(_wantedFrames, _targetFrames)
+            : Math.Clamp(_wantedFrames, _targetFrames - shrink, _targetFrames + (frames * GrowthRate));
     }
 
-    /// <summary>How far the level fell below its usual height, which is the buffer needed to cover it.</summary>
+    /// <summary>
+    /// Follows how far the level is below its usual height, which is the buffer needed to cover
+    /// the pause. A pause is over once the level has clearly recovered.
+    /// </summary>
     private void NotePause(double depth)
     {
-        if (depth <= LongestPauseFrames)
+        double recovery = Math.Max(5 * FramesPerMs, 0.3 * (_pauseDepth - (20 * FramesPerMs)));
+        if (depth < _pauseDepth - recovery)
         {
-            _deepest[_period] = Math.Max(_deepest[_period], depth);
+            EndPause();
         }
+
+        _pauseDepth = Math.Max(_pauseDepth, depth);
     }
 
-    /// <summary>Starts again as if the present size had just been needed.</summary>
+    private void EndPause()
+    {
+        // The smallest buffer covers the little ones anyway.
+        if (_pauseDepth > SmallestFrames - HeadroomFrames && _pauseDepth <= LongestPauseFrames)
+        {
+            int milliseconds = (int)(_pauseDepth / FramesPerMs);
+            _pauses[_period, milliseconds]++;
+            _allPauses[milliseconds]++;
+            ChooseSize();
+        }
+
+        _pauseDepth = 0;
+    }
+
+    /// <summary>The size that would have left no more than the accepted number of gaps.</summary>
+    private void ChooseSize()
+    {
+        int uncovered = 0;
+        int milliseconds = _allPauses.Length - 1;
+        while (milliseconds > 0 && uncovered + _allPauses[milliseconds] <= _acceptedGaps)
+        {
+            uncovered += _allPauses[milliseconds];
+            milliseconds--;
+        }
+
+        _wantedFrames = Math.Clamp(((milliseconds + 1) * FramesPerMs) + HeadroomFrames, SmallestFrames, LargestFrames);
+    }
+
+    /// <summary>Starts again from the present size, with nothing known about the link.</summary>
     private void ForgetPauses()
     {
-        Array.Clear(_deepest);
-        _deepest[_period] = Math.Max(0, _targetFrames - HeadroomFrames);
+        Array.Clear(_pauses);
+        Array.Clear(_allPauses);
+        _pauseDepth = 0;
+        _settlingFrames = SettlingFrames;
+        ChooseSize();
     }
 
     /// <summary>Cubic interpolation between the samples either side of a position.</summary>

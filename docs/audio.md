@@ -44,19 +44,21 @@ The client records every pause over 40 ms, from the network or the sound card, s
 
 ## Automatic buffer size
 
-`JitterBuffer.Automatic` sets the buffer to the deepest dip of the last 15 minutes plus 20 ms, from 40 to 500 ms. It is on by default, in the client for receive and on the Pi for transmit.
+`JitterBuffer.Automatic` remembers how deeply each pause of the last 10 minutes drained the buffer, and picks the smallest size, from 40 to 500 ms, that would have left no more than the accepted number of gaps. 20 ms is added on top. It is on by default, in the client for receive and on the Pi for transmit.
 
-- After a gap it grows at once. Otherwise it changes by playing at most 0.05% fast or slow, which moves a 1500 Hz tone by less than 1 Hz. Shrinking uses 0.008%, about 5 ms a minute.
+- **Accept gaps** in the client sets the number, 3 by default. With 0 it covers the longest pause it has seen, which suits a link where every gap matters. The Pi uses 0 for transmit audio.
+- If a gap shows the buffer is too small, it grows at once. Otherwise it changes by playing at most 0.05% fast or slow, which moves a 1500 Hz tone by less than 1 Hz. Shrinking uses 0.025%, 15 ms a minute, and waits for the first 2 minutes.
 - Pauses over 600 ms count as lost connections and are ignored.
 
-Simulated for an hour, starting at 60 ms:
+The first version covered the single longest pause of 15 minutes and shrank by 5 ms a minute. On 2026-12-14 that held the laptop at 316 to 326 ms over 5G because of a few early pauses. Both versions were then simulated on the pauses logged that day, as average size and total gaps:
 
-| Link | Gaps, fixed 60 ms | Gaps, automatic | Size it settled at |
-|---|---|---|---|
-| Wired shack PC: 45 to 71 ms every 2 to 92 s | 51 | 1 | about 95 ms |
-| Laptop: bursts of 60 to 320 ms every 2 min | 150 | 3 | 280 to 350 ms |
+| Pauses | First version | Accept 0 | Accept 1 | Accept 3 | Accept 5 |
+|---|---|---|---|---|---|
+| 5G hotspot, 19 min | 336 ms, 3 | 318 ms, 3 | 215 ms, 4 | 164 ms, 6 | 159 ms, 8 |
+| Laptop on house Wi-Fi, 104 min | 275 ms, 6 | 237 ms, 10 | 176 ms, 20 | 140 ms, 31 | 119 ms, 46 |
+| Wired, 45 to 71 ms every 2 to 92 s, 60 min (made up) | 97 ms, 1 | 96 ms, 1 | 91 ms, 1 | 86 ms, 5 | 81 ms, 10 |
 
-Not yet tried on the real links.
+The log keeps only the last five pauses before each report, so the real links are somewhat worse than these runs. Most gaps come in the first minutes, while the buffer learns the link.
 
 ## UDP audio link
 

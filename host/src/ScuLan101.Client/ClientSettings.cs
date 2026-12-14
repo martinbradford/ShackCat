@@ -11,13 +11,20 @@ internal sealed class ClientSettings
     private const string TransmitInputName = "SCULAN101_TX_INPUT_DEVICE";
     private const string AutomaticName = "SCULAN101_BUFFER_AUTO";
     private const string LinkName = "SCULAN101_AUDIO_LINK";
+    private const string GapsName = "SCULAN101_BUFFER_GAPS";
     private const string BufferName = "SCULAN101_BUFFER_MS";
+
+    public const int MaximumGaps = 50;
 
     public string Server { get; set; } = "";
     public string OutputDevice { get; set; } = "";
     public string TransmitInput { get; set; } = "";
     public AudioLink Link { get; set; }
     public int BufferMs { get; set; }
+
+    /// <summary>Gaps the automatic receive buffer may allow in 10 minutes.</summary>
+    public int AcceptedGaps { get; set; }
+
     public bool AutomaticBuffer { get; set; }
 
     public static ClientSettings Load()
@@ -33,6 +40,9 @@ internal sealed class ClientSettings
             BufferMs = int.TryParse(Environment.GetEnvironmentVariable(BufferName), out int milliseconds)
                 ? Math.Clamp(milliseconds, 20, 500)
                 : 60,
+            AcceptedGaps = int.TryParse(Environment.GetEnvironmentVariable(GapsName), out int gaps)
+                ? Math.Clamp(gaps, 0, MaximumGaps)
+                : 3,
             AutomaticBuffer = Environment.GetEnvironmentVariable(AutomaticName)?.Trim() != "0",
         };
     }
@@ -44,6 +54,7 @@ internal sealed class ClientSettings
         SaveOne(TransmitInputName, TransmitInput);
         SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
         SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
+        SaveOne(GapsName, AcceptedGaps.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
