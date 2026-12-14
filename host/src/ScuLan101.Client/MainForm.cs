@@ -25,6 +25,7 @@ internal sealed class MainForm : Form
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
     private readonly Button _stopTransmit = new() { Text = "Stop transmitting", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
+    private readonly Button _power = new() { Text = "Radio on/off", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly Label _transmit = new() { Text = "Off", AutoSize = true };
     private readonly Label _frequency = new() { Text = "--", AutoSize = true };
     private readonly Label _radio = new() { Text = "Stopped", AutoSize = true };
@@ -35,6 +36,7 @@ internal sealed class MainForm : Form
     private readonly PauseLog _pauses = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
+    private readonly HttpClient _powerHttp = new(new SocketsHttpHandler { UseProxy = false });
     private readonly ClientSettings _settings = ClientSettings.Load();
 
     private JitterBuffer? _buffer;
@@ -47,6 +49,7 @@ internal sealed class MainForm : Form
     private CancellationTokenSource? _stop;
     private DateTime _startedUtc;
     private bool _askingStatus;
+    private string? _powerNote;
 
     public MainForm()
     {
@@ -61,7 +64,7 @@ internal sealed class MainForm : Form
         Padding = new Padding(12);
 
         FlowLayoutPanel buttons = new() { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-        buttons.Controls.AddRange([_start, _reset, _stopTransmit]);
+        buttons.Controls.AddRange([_start, _power, _reset, _stopTransmit]);
 
         TableLayoutPanel table = new() { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
         table.Controls.Add(_frequency, 0, 0);
@@ -99,6 +102,7 @@ internal sealed class MainForm : Form
         _input.DropDown += (_, _) => LoadInputs();
         _input.SelectionChangeCommitted += (_, _) => SaveInput();
         _send.CheckedChanged += (_, _) => StartOrStopSending();
+        _power.Click += async (_, _) => await ChangePowerAsync();
         _stopTransmit.Click += async (_, _) => await StopTransmittingAsync();
         _timer.Tick += async (_, _) => await RefreshDisplayAsync();
         FormClosing += (_, _) =>
@@ -114,6 +118,7 @@ internal sealed class MainForm : Form
         {
             _timer.Dispose();
             _http.Dispose();
+            _powerHttp.Dispose();
         }
 
         base.Dispose(disposing);
@@ -270,6 +275,75 @@ internal sealed class MainForm : Form
         {
             _transmit.Text = "THE PI DIDN'T ANSWER: check the radio";
         }
+    }
+
+    /// <summary>Switches the radio on if it's off, or off if it's on. Works without starting the audio.</summary>
+    private async Task ChangePowerAsync()
+    {
+        if (!TryReadServer(_server.Text, out string server))
+        {
+            _radio.Text = "Enter the Pi's address first, for example 192.168.1.50:8080";
+            return;
+        }
+
+        _power.Enabled = false;
+        try
+        {
+            ServerStatus? status = await _http.GetFromJsonAsync<ServerStatus>($"http://{server}/status");
+            bool on = status?.Radio is { RadioOn: true };
+            if (on && MessageBox.Show(this, "Switch the radio off?", Text, MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            _powerNote = on ? "Switching off" : "Switching on, this takes a few seconds";
+            _radio.Text = _powerNote;
+            using CancellationTokenSource limit = new(TimeSpan.FromSeconds(8));
+            using HttpResponseMessage response = await _powerHttp.PostAsync(
+                $"http://{server}/power/{(on ? "off" : "on")}", null, limit.Token);
+            if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                _radio.Text = $"Not switched: {await response.Content.ReadAsStringAsync(limit.Token)}";
+                await Task.Delay(3000);
+                return;
+            }
+
+            response.EnsureSuccessStatusCode();
+            if (!await WaitForPowerAsync(server, !on))
+            {
+                _radio.Text = on ? "The radio is still answering" : "The radio hasn't answered: check it has mains power";
+                await Task.Delay(3000);
+                return;
+            }
+
+            _radio.Text = on ? "Switched off" : "Switched on";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or ObjectDisposedException)
+        {
+            _radio.Text = "The Pi didn't answer";
+        }
+        finally
+        {
+            _powerNote = null;
+            _power.Enabled = true;
+        }
+    }
+
+    private async Task<bool> WaitForPowerAsync(string server, bool wanted)
+    {
+        for (int attempt = 0; attempt < 40; attempt++)
+        {
+            ServerStatus? status = await _http.GetFromJsonAsync<ServerStatus>($"http://{server}/status");
+            if (status?.Radio?.RadioOn == wanted)
+            {
+                return true;
+            }
+
+            await Task.Delay(500);
+        }
+
+        return false;
     }
 
     private static MMDevice FindOutput(string name)
@@ -463,9 +537,15 @@ internal sealed class MainForm : Form
 
     private void ShowRadio(RadioStatus? radio)
     {
+        // Leave the power button's own messages up until it has finished.
+        if (_powerNote is not null)
+        {
+            return;
+        }
+
         bool on = radio is { RadioOn: true };
         _frequency.Text = on ? (radio!.VfoA / 1e6).ToString("F6", CultureInfo.CurrentCulture) + " MHz" : "--";
-        _radio.Text = on ? $"On, {radio!.Mode}, {(radio.Transmitting ? "transmitting" : "receiving")}" : "No CAT reply: is the radio switched on?";
+        _radio.Text = on ? $"On, {radio!.Mode}, {(radio.Transmitting ? "transmitting" : "receiving")}" : "Switched off, or not answering CAT";
     }
 
     private void ShowTransmit(ServerStatus? status)

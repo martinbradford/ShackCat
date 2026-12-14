@@ -37,6 +37,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Transmit audio and keying with safety stops, tested at 5 W into a dummy load ([transmit.md](transmit.md))
 - [x] Transmit from WSJT-X on Windows through the Pi
 - [x] Windows audio client: runs on the laptop over Wi-Fi, feeding WSJT-X
+- [ ] Radio power button in the Windows client (built; test on the radio)
 - [ ] Control of several clients (Martin's request):
   - one client at a time holds transmit and CAT control, with explicit take and release
   - each client can be set to receive only

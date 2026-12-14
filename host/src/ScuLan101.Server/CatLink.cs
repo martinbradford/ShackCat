@@ -164,6 +164,69 @@ internal sealed class CatLink : BackgroundService
             && Query(port, "MD0") is "8" or "C") && safe;
     }
 
+    /// <summary>
+    /// Switches the radio on. Returns null once the command is sent, or the reason it wasn't.
+    /// The radio then takes several seconds to start answering.
+    /// </summary>
+    public string? TrySwitchOn()
+    {
+        string? problem = "the Pi has no connection to the radio's CAT port";
+        TryUsePort(port =>
+        {
+            if (Answers(port))
+            {
+                problem = "the radio is already on";
+                return;
+            }
+
+            // The manual asks for dummy data, then the command between one and two seconds
+            // later. Holding the port keeps the status polling out of that interval.
+            port.Write("PS1;");
+            Thread.Sleep(1300);
+            port.Write("PS1;");
+            problem = null;
+        });
+        return problem;
+    }
+
+    /// <summary>
+    /// Switches the radio off. Returns null once it stops answering, or the reason it didn't.
+    /// Only <see cref="TransmitControl"/> may call this, so that it can't happen while keyed.
+    /// </summary>
+    public string? TrySwitchOff()
+    {
+        string? problem = "the radio isn't answering";
+        TryUsePort(port =>
+        {
+            if (Query(port, "TX") != "0")
+            {
+                problem = "the radio is transmitting";
+                return;
+            }
+
+            problem = "the radio didn't switch off";
+            port.Write("PS0;");
+            for (int attempt = 0; attempt < 5 && problem is not null; attempt++)
+            {
+                Thread.Sleep(300);
+                problem = Answers(port) ? problem : null;
+            }
+        });
+        return problem;
+    }
+
+    private static bool Answers(SerialPort port)
+    {
+        try
+        {
+            return QueryRaw(port, "ID", out _).Length > 0;
+        }
+        catch (Exception ex) when (ex is TimeoutException or FormatException)
+        {
+            return false;
+        }
+    }
+
     private bool TryUsePort(Action<SerialPort> action)
     {
         lock (_portLock)

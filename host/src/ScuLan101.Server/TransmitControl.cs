@@ -187,6 +187,15 @@ internal sealed class TransmitControl : BackgroundService
         }
     }
 
+    /// <summary>Returns null when the radio is off, or the reason it isn't.</summary>
+    public string? TrySwitchRadioOff()
+    {
+        lock (_lock)
+        {
+            return _keyed || _mustUnkey ? "the radio is transmitting" : _cat.TrySwitchOff();
+        }
+    }
+
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         return Task.Factory.StartNew(() => Watch(stoppingToken), CancellationToken.None,

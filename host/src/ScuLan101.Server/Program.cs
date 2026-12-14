@@ -52,6 +52,10 @@ internal static class Program
             transmit.StopByHand();
             return Results.Ok();
         });
+        app.MapPost("/power/on", (HttpContext context, CatLink cat, ILoggerFactory loggers) =>
+            ChangePower(context, "on", cat.TrySwitchOn, loggers));
+        app.MapPost("/power/off", (HttpContext context, TransmitControl transmit, ILoggerFactory loggers) =>
+            ChangePower(context, "off", transmit.TrySwitchRadioOff, loggers));
         app.Map("/transmit-audio", ReceiveTransmitAudioAsync);
         app.Map("/audio", SendAudioAsync);
         app.Run();
@@ -92,11 +96,29 @@ internal static class Program
         }
     }
 
-    /// <summary>Browsers let any web site open a WebSocket, so accept only our own page.</summary>
-    private static bool IsAcceptable(HttpContext context)
+    private static IResult ChangePower(HttpContext context, string wanted, Func<string?> change, ILoggerFactory loggers)
+    {
+        if (IsForeignPage(context))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        string? problem = change();
+        loggers.CreateLogger("ScuLan101.Power").LogInformation("Radio power {Wanted} for {Remote}: {Outcome}",
+            wanted, context.Connection.RemoteIpAddress, problem ?? "done");
+        return problem is null ? Results.Ok() : Results.Text(problem, statusCode: StatusCodes.Status409Conflict);
+    }
+
+    /// <summary>Browsers let any web site send requests here, so accept only our own page.</summary>
+    private static bool IsForeignPage(HttpContext context)
     {
         string? origin = context.Request.Headers.Origin;
-        bool foreignPage = origin is not null && origin != $"{context.Request.Scheme}://{context.Request.Host}";
+        return origin is not null && origin != $"{context.Request.Scheme}://{context.Request.Host}";
+    }
+
+    private static bool IsAcceptable(HttpContext context)
+    {
+        bool foreignPage = IsForeignPage(context);
         if (context.WebSockets.IsWebSocketRequest && !foreignPage)
         {
             return true;
