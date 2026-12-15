@@ -73,8 +73,7 @@ internal sealed class AudioReceiver
     private async Task ReceiveUntilErrorAsync(CancellationToken stop)
     {
         using ClientWebSocket socket = new();
-        socket.Options.Proxy = null;
-        socket.Options.AddSubProtocol(AudioFormats.SubProtocol);
+        PacketLink.OfferVersions(socket);
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(_silenceLimit);
         await socket.ConnectAsync(_address, timeout.Token).ConfigureAwait(false);

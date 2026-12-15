@@ -15,6 +15,7 @@ internal sealed class ClientSettings
     private const string LinkName = "SCULAN101_AUDIO_LINK";
     private const string ReceiveFormatName = "SCULAN101_RX_FORMAT";
     private const string TransmitFormatName = "SCULAN101_TX_FORMAT";
+    private const string SkipSilenceName = "SCULAN101_TX_SKIP_SILENCE";
     private const string SilenceName = "SCULAN101_BUFFER_SILENCE_MS";
     private const string CatComPortName = "SCULAN101_CAT_COM_PORT";
     private const string RawCatPortName = "SCULAN101_RAW_CAT_PORT";
@@ -34,6 +35,9 @@ internal sealed class ClientSettings
     public AudioLink Link { get; set; }
     public AudioFormat ReceiveFormat { get; set; }
     public AudioFormat TransmitFormat { get; set; }
+
+    /// <summary>Send transmit audio only while there is sound, not all the time.</summary>
+    public bool SkipSilence { get; set; }
     public int BufferMs { get; set; }
 
     /// <summary>Silence the automatic receive buffer may allow in 10 minutes, in milliseconds.</summary>
@@ -55,6 +59,7 @@ internal sealed class ClientSettings
                 : AudioLink.Tcp,
             ReceiveFormat = LoadFormat(ReceiveFormatName),
             TransmitFormat = LoadFormat(TransmitFormatName),
+            SkipSilence = Environment.GetEnvironmentVariable(SkipSilenceName)?.Trim() != "0",
             BufferMs = int.TryParse(Environment.GetEnvironmentVariable(BufferName), out int milliseconds)
                 ? Math.Clamp(milliseconds, 20, 500)
                 : 60,
@@ -75,6 +80,7 @@ internal sealed class ClientSettings
         SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
         SaveOne(ReceiveFormatName, ReceiveFormat == AudioFormat.Narrow ? "narrow" : "full");
         SaveOne(TransmitFormatName, TransmitFormat == AudioFormat.Narrow ? "narrow" : "full");
+        SaveOne(SkipSilenceName, SkipSilence ? "1" : "0");
         SaveOne(SilenceName, AcceptedSilenceMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

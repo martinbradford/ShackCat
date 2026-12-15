@@ -33,6 +33,7 @@ internal sealed class MainForm : Form
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
+    private readonly CheckBox _skipSilence = new() { Text = "Only while there is sound, to save traffic", AutoSize = true };
     private readonly Button _stopTransmit = new() { Text = "Stop transmitting", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly Button _power = new() { Text = "Radio on/off", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly ComboBox _comPort = new() { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -101,6 +102,7 @@ internal sealed class MainForm : Form
         AddRow(table, "Pauses", _pauseText);
         AddRow(table, "Send from", _input);
         AddRow(table, "Send quality", _transmitFormat);
+        AddRow(table, "", _skipSilence);
         AddRow(table, "", _send);
         AddRow(table, "Transmit", _transmit);
         AddRow(table, "CAT COM port", _comPort);
@@ -123,6 +125,7 @@ internal sealed class MainForm : Form
 
         _receiveFormat.SelectedIndex = (int)_settings.ReceiveFormat;
         _transmitFormat.SelectedIndex = (int)_settings.TransmitFormat;
+        _skipSilence.Checked = _settings.SkipSilence;
         _server.Text = _settings.Server;
         _bufferMs.Value = _settings.BufferMs;
         _automatic.Checked = _settings.AutomaticBuffer;
@@ -142,6 +145,7 @@ internal sealed class MainForm : Form
         _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
         _silence.ValueChanged += (_, _) => ApplySilence();
         _linkChoice.SelectionChangeCommitted += (_, _) => ChangeLink();
+        _skipSilence.CheckedChanged += (_, _) => SaveFormats();
         _receiveFormat.SelectionChangeCommitted += (_, _) => SaveFormats();
         _transmitFormat.SelectionChangeCommitted += (_, _) => SaveFormats();
         _output.DropDown += (_, _) => LoadOutputs();
@@ -304,6 +308,7 @@ internal sealed class MainForm : Form
     {
         _settings.ReceiveFormat = (AudioFormat)_receiveFormat.SelectedIndex;
         _settings.TransmitFormat = (AudioFormat)_transmitFormat.SelectedIndex;
+        _settings.SkipSilence = _skipSilence.Checked;
         _settings.Save();
     }
 
@@ -343,7 +348,7 @@ internal sealed class MainForm : Form
         }
 
         AudioSender sender = new(_settings.Server, (int)_bufferMs.Value, _automatic.Checked, _settings.Link,
-            _settings.TransmitFormat);
+            _settings.TransmitFormat, _settings.SkipSilence);
         WasapiCapture capture = new(device, true, SoundCardMs)
         {
             WaveFormat = new WaveFormat(JitterBuffer.SampleRate, 16, 2),
@@ -366,6 +371,7 @@ internal sealed class MainForm : Form
         _ = Task.Run(() => sender.RunAsync(token));
         _input.Enabled = false;
         _transmitFormat.Enabled = false;
+        _skipSilence.Enabled = false;
     }
 
     private void StopSending()
@@ -379,6 +385,7 @@ internal sealed class MainForm : Form
         capture?.Dispose();
         _input.Enabled = true;
         _transmitFormat.Enabled = true;
+        _skipSilence.Enabled = true;
         _transmit.Text = "Off";
     }
 

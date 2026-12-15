@@ -137,6 +137,7 @@ class Audio:
     """The Windows client's transmit audio: a steady tone, over TCP or UDP, full or narrow."""
     def __init__(self, host='127.0.0.1', udp=UDP, small=NARROW, modern=None):
         self.small = small
+        self.silent = False  # only say how many blocks are silent
         modern = small if modern is None else modern
         self.socket = socket.create_connection((host, WEB))
         self.running = True
@@ -147,13 +148,13 @@ class Audio:
         lines = ['GET ' + path + ' HTTP/1.1', 'Host: x', 'Connection: Upgrade', 'Upgrade: websocket',
                  'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: ' + key]
         if modern:
-            lines.append('Sec-WebSocket-Protocol: sculan101-formats')
+            lines.append('Sec-WebSocket-Protocol: ' + (modern if isinstance(modern, str) else 'sculan101-formats'))
         self.socket.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
         reply = self.socket.recv(4096)
         self.code = reply.split()[1].decode()
         if self.code != '101':
             return
-        self.accepted = b'sculan101-formats' in reply
+        self.accepted = b'sculan101-' in reply
         if udp:
             frame = reply.split(b'\r\n\r\n', 1)[1]
             while len(frame) < 2 or len(frame) < 2 + frame[1]:
@@ -179,6 +180,14 @@ class Audio:
                 time.sleep(max(0, due - time.time()))
 
     def send_block(self, number):
+        if self.silent:
+            if number % 2 == 1:
+                if self.udp:
+                    self.udp.send(struct.pack('<BBBBQII', 1, 3, 0x11 if self.small else 1, 2, self.token, number - 1,
+                                              int(time.time() * 1e6) & 0xffffffff))
+                else:
+                    self.socket.sendall(b'\x82\x85\0\0\0\0' + struct.pack('<IB', number - 1, 2))
+            return
         if self.udp:
             repeat = number >= 4
             sound = narrow if self.small else mono

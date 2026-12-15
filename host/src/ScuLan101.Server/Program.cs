@@ -183,12 +183,20 @@ internal static class Program
 
     private static bool KnowsFormats(HttpContext context)
     {
-        return context.WebSockets.WebSocketRequestedProtocols.Contains(AudioFormats.SubProtocol);
+        return NewestProtocol(context) is not null;
+    }
+
+    private static string? NewestProtocol(HttpContext context)
+    {
+        IList<string> offered = context.WebSockets.WebSocketRequestedProtocols;
+        return offered.Contains(AudioFormats.SilenceSubProtocol) ? AudioFormats.SilenceSubProtocol
+            : offered.Contains(AudioFormats.SubProtocol) ? AudioFormats.SubProtocol
+            : null;
     }
 
     private static Task<WebSocket> AcceptAsync(HttpContext context)
     {
-        return context.WebSockets.AcceptWebSocketAsync(KnowsFormats(context) ? AudioFormats.SubProtocol : null);
+        return context.WebSockets.AcceptWebSocketAsync(NewestProtocol(context));
     }
 
     private static bool WantsUdp(HttpContext context)
@@ -290,12 +298,27 @@ internal static class Program
             byte[] block = new byte[8192];
             short[] stereo = new short[block.Length];
             int expected = sizeof(uint) + format.BlockBytes(channels);
+            bool knowsSilence = NewestProtocol(context) == AudioFormats.SilenceSubProtocol;
+            short[] silence = new short[format.BlockBytes(2) / sizeof(short)];
             while (true)
             {
                 ValueWebSocketReceiveResult result = await socket.ReceiveAsync(block.AsMemory(), stop.Token);
                 if (result.MessageType != WebSocketMessageType.Binary)
                 {
                     break;
+                }
+
+                // Or the number of silent blocks in a row, instead of the audio.
+                if (knowsSilence && result.EndOfMessage && result.Count == sizeof(uint) + 1
+                    && block[sizeof(uint)] is > 0 and <= AudioPacket.MaximumSilentBlocks)
+                {
+                    for (uint i = 0; i < block[sizeof(uint)]; i++)
+                    {
+                        buffer.Write(unchecked(BinaryPrimitives.ReadUInt32LittleEndian(block) + i), silence);
+                    }
+
+                    control.AudioArrived();
+                    continue;
                 }
 
                 // A block is a sequence number and 5 ms of audio, in one piece.

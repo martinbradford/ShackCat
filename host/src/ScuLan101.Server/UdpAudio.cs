@@ -138,7 +138,7 @@ internal sealed class UdpAudio : BackgroundService
                 _address = from;
             }
 
-            if (packet.Kind == PacketKind.Audio)
+            if (packet.Kind is PacketKind.Audio or PacketKind.Silence)
             {
                 _received?.Invoke(packet, Microseconds);
             }

@@ -82,12 +82,24 @@ Each direction has its own format, chosen in the client with **Receive quality**
 | **Narrow** | 12 kHz, 16-bit | Flat to 5 kHz, nothing above 6.5 kHz | 0.27 Mbit/s | 0.46 Mbit/s |
 
 - The figures are for one channel in one direction, including IP headers. UDP costs more because every block is sent twice. The client shows the measured figure beside the link's state. Playing **Both** channels doubles it.
-- Sending Full over TCP is still stereo, 1.6 Mbit/s, as before. Narrow, and everything over UDP, sends the average of left and right.
+- Transmit audio is sent as one channel, the average of left and right, so a program that plays on one side only comes out at half level. Until 2026-12-15 Full over TCP sent both.
 - Narrow covers voice, CW, and digital modes up to 5 kHz of audio, with the radio's samples kept at 16 bits. Measured on the Pi, from the radio's 48 kHz samples to the client's: no change in level up to 5 kHz, false signals at least 85 dB down, and noise 99 dB below full scale, the same as Full. No digital mode has been decoded through it yet.
 - The filters add 2.7 ms of delay.
 - It costs the Pi about 2% of one processor core for each direction.
 
 The client asks with `format=narrow&channels=left` (or `right`, `both`, `mixed`), and offers the WebSocket subprotocol `sculan101-formats`. If the Pi doesn't accept that, the client stops and says the Pi needs updating. Without it, the Pi ignores `format` and refuses narrow transmit audio, which an older program would play four times too fast. `host/tests/transmit/test_formats.py` checks this, and the pitch and level of what reaches the radio.
+
+## Transmit audio only while there is sound
+
+With **Only while there is sound** ticked, as it is by default, the client sends no audio after 200 ms of silence (below -80 dB). Every 10 ms it tells the Pi how many silent blocks to put in, about 0.04 Mbit/s. So:
+
+- Sound is sent the moment it arrives, without waiting for PTT or for the radio, which would add delay. Measured with the real client code against the simulated radio: 131 to 150 ms from the cable to the radio's sound device with a 100 ms buffer, with no difference beyond the spread between runs whether ticked or not.
+- The Pi's buffer stays full, so the timing doesn't change when the sound starts.
+- The transmit checks still see that the link is alive, and stop the radio within about a second if it isn't.
+
+Anything playing into the cable is sent, even while the radio receives. Untick it to send all the time.
+
+Over TCP, such a message is the sequence number and one byte, the number of silent blocks. Over UDP it is the header alone, with type 3 and that number in the repeat age. Both need the WebSocket subprotocol `sculan101-silence`, which also covers the formats.
 
 ## UDP audio link
 
@@ -112,7 +124,7 @@ Packet layout, little-endian:
 | Bytes | Content |
 |---|---|
 | 0 | Version, 1 |
-| 1 | 1 hello, 2 audio |
+| 1 | 1 hello, 2 audio, 3 silence |
 | 2 | Channels, 1 or 2, plus 16 for the narrow format |
 | 3 | Repeat age: how many packets ago the repeated block was first sent, 0 for no repeat |
 | 4-11 | Token |
@@ -134,6 +146,14 @@ Simulated on the Pi with the real server and client code, 60 to 90 s each (autom
 | 1% lost in runs, 50 ms round trip | 2, 273 ms | 2 of a few ms each, 100 ms |
 
 The second row was measured with the repeat still at 5 ms. UDP can't help when the whole link pauses, as Wi-Fi and 5G sometimes do, so the buffer still has to cover that. Not yet tried on the real links. To compare on the shack PC (about 80 ms over TCP on 2026-12-14) and the laptop over 5G and a VPN (about 370 ms), see the Pi's log, which names the link in each line.
+
+## Long pauses that weren't the network
+
+On 2026-12-15 the wired shack PC had pauses of 160 to 555 ms over TCP, while 20,000 pings lost nothing. Some ended at the same instant as a refused transmit request. Requests that wait for the radio's CAT answer each hold one of the server's threads. .NET starts with one per processor and adds more slowly, so a few requests during a slow answer held up the audio as well. The server now keeps 100 ready, and `host/tests/transmit/test_busy.py` checks it.
+
+A 2.2 s pause at 12:10:47 the same day was different: ALSA reported input/output errors on the radio's sound device in both directions, with no USB disconnection. The server waited 2 s before trying again. It now tries every 200 ms. The cause of the stall isn't known. The Pi was building software at the time, but did so again without a stall.
+
+These gaps were not caused by the automatic buffer: no size that is comfortable to use would have covered them.
 
 ## Open questions
 

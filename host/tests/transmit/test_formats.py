@@ -54,10 +54,44 @@ for udp in (False, True):
     audio.close()
     time.sleep(6 if udp else .5)
 
-audio = Audio(small=False, modern=True)
+# A client that says which blocks are silent, instead of sending them
+for udp in (False, True):
+    name = 'UDP' if udp else 'TCP'
+    audio = Audio(udp=udp, small=True, modern='sculan101-silence')
+    audio.silent = True
+    time.sleep(.6)
+    check(name + ' silent: keys', rig.key(), last_event())
+    level = heard_by_radio()[0]
+    check(name + ' silent: the radio gets silence', level == 0, level)
+    audio.silent = False
+    level, rest, pitch, same = heard_by_radio()
+    check(name + ' silent: then sound at the right pitch and level', 7950 < level < 8050 and rest < 400, (level, rest, pitch))
+    s = status()['transmitAudio']
+    check(name + ' silent: nothing missing', s['gaps'] == 0 and s['lost'] == 0 and (not udp or s['packets']['lost'] <= 1), s)
+    audio.silent = True
+    time.sleep(1)
+    check(name + ' silent: still transmitting', transmitting())
+    t = time.time()
+    audio.sending = False
+    time.sleep(1.5)
+    check(name + ' silent: stops if even that stops', stopped_within(t, 1.2), edges(t))
+    rig.unkey()
+    audio.close()
+    time.sleep(1)
+
+audio = Audio(udp=False, small=False)
 time.sleep(.6)
-check('a new client with full stereo', audio.accepted and rig.key(), last_event())
+audio.silent = True
+time.sleep(1)
+check('an older client can\'t send that', rig.refused(), last_event())
 rig.unkey()
 audio.close()
-check('the radio was keyed only as expected', len([w for _, w in edges(0) if w.startswith('TX 1')]) == 5)
+time.sleep(1)
+
+audio = Audio(small=False, modern=True)
+time.sleep(.6)
+check('a client with full stereo', audio.accepted and rig.key(), last_event())
+rig.unkey()
+audio.close()
+check('the radio was keyed only as expected', len([w for _, w in edges(0) if w.startswith('TX 1')]) == 7)
 finish()

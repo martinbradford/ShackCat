@@ -20,6 +20,9 @@ public static class AudioFormats
     /// </summary>
     public const string SubProtocol = "sculan101-formats";
 
+    /// <summary>The same, for programs that also know how to say that some blocks are silent.</summary>
+    public const string SilenceSubProtocol = "sculan101-silence";
+
     /// <summary>Audio is always handled in 5 ms blocks. This is the size of one, per channel.</summary>
     public const int FullFrames = 240;
 

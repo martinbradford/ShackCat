@@ -8,6 +8,9 @@ public enum PacketKind : byte
     /// <summary>A listener saying where to send audio, repeated to keep firewalls open.</summary>
     Hello = 1,
     Audio = 2,
+
+    /// <summary>Some blocks in a row that hold only silence, so aren't sent.</summary>
+    Silence = 3,
 }
 
 /// <summary>
@@ -23,6 +26,7 @@ public readonly ref struct AudioPacket
     public const int HeaderBytes = 20;
     public const int BlockBytes = 480;
     public const int MaximumBytes = HeaderBytes + (2 * BlockBytes);
+    public const int MaximumSilentBlocks = 40;
     private const byte Version = 1;
 
     // Added to the channel count, so an older program refuses the packet.
@@ -47,9 +51,18 @@ public readonly ref struct AudioPacket
 
     public ReadOnlySpan<byte> Repeat { get; private init; }
 
+    /// <summary>How many silent blocks a silence packet stands for, from its sequence number on.</summary>
+    public int SilentBlocks { get; private init; }
+
     public static int WriteHello(Span<byte> packet, ulong token)
     {
         return WriteHeader(packet, PacketKind.Hello, 0, 0, token, 0, 0);
+    }
+
+    public static int WriteSilence(Span<byte> packet, ulong token, AudioFormat format, uint sequence, int blocks, uint sentMicroseconds)
+    {
+        return WriteHeader(packet, PacketKind.Silence, 1 | (format == AudioFormat.Narrow ? NarrowFlag : 0), blocks, token,
+            sequence, sentMicroseconds);
     }
 
     /// <summary>Returns the length. Pass an empty <paramref name="repeat"/> to leave it out.</summary>
@@ -87,6 +100,7 @@ public readonly ref struct AudioPacket
         int expected = kind switch
         {
             PacketKind.Hello => HeaderBytes,
+            PacketKind.Silence when channels == 1 && repeatAge is > 0 and <= MaximumSilentBlocks => HeaderBytes,
             PacketKind.Audio when channels is 1 or 2 => HeaderBytes + (repeatAge > 0 ? 2 * size : size),
             _ => -1,
         };
@@ -101,7 +115,8 @@ public readonly ref struct AudioPacket
             Kind = kind,
             Format = format,
             Channels = channels,
-            RepeatAge = repeatAge,
+            RepeatAge = audio ? repeatAge : 0,
+            SilentBlocks = kind == PacketKind.Silence ? repeatAge : 0,
             Token = BinaryPrimitives.ReadUInt64LittleEndian(data[4..]),
             Sequence = BinaryPrimitives.ReadUInt32LittleEndian(data[12..]),
             SentMicroseconds = BinaryPrimitives.ReadUInt32LittleEndian(data[16..]),

@@ -24,6 +24,7 @@ public sealed class PacketReceiver
     private readonly JitterBuffer _buffer;
     private readonly Lock _lock = new();
     private readonly short[] _stereo;
+    private readonly byte[] _silence;
     private bool _started;
     private int _channels;
     private uint _highest;
@@ -39,6 +40,7 @@ public sealed class PacketReceiver
     {
         _buffer = buffer;
         _stereo = new short[AudioPacket.SizeOf(buffer.Format, 1)];
+        _silence = new byte[AudioPacket.SizeOf(buffer.Format, 1)];
     }
 
     public PacketStats GetStats()
@@ -93,12 +95,27 @@ public sealed class PacketReceiver
                 _expected++;
                 _received++;
                 StartDelays(packet, nowMicroseconds);
+                if (packet.Kind == PacketKind.Silence)
+                {
+                    // Nothing has been counted before the first silent block.
+                    _expected--;
+                    _highest--;
+                    OfferSilence(packet);
+                    return true;
+                }
+
                 Offer(packet.Sequence, packet.Block, true);
                 return true;
             }
 
             _received++;
             NoteDelay(packet, nowMicroseconds);
+            if (packet.Kind == PacketKind.Silence)
+            {
+                OfferSilence(packet);
+                return true;
+            }
+
             if (packet.RepeatAge > 0)
             {
                 uint repeated = unchecked(packet.Sequence - (uint)packet.RepeatAge);
@@ -110,6 +127,17 @@ public sealed class PacketReceiver
 
             _ = Offer(packet.Sequence, packet.Block, unchecked((int)(packet.Sequence - _highest)) > 0);
             return true;
+        }
+    }
+
+    private void OfferSilence(AudioPacket packet)
+    {
+        // Each stands for a packet that would otherwise have arrived.
+        _received += packet.SilentBlocks - 1;
+        for (uint i = 0; i < packet.SilentBlocks; i++)
+        {
+            uint sequence = unchecked(packet.Sequence + i);
+            _ = Offer(sequence, _silence, unchecked((int)(sequence - _highest)) > 0);
         }
     }
 

@@ -21,10 +21,17 @@ internal static class PacketLink
     /// <summary>The clock for packet timestamps, which wraps every 71 minutes.</summary>
     public static uint Microseconds => unchecked((uint)(Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1_000_000)));
 
+    public static void OfferVersions(ClientWebSocket control)
+    {
+        control.Options.Proxy = null;
+        control.Options.AddSubProtocol(AudioFormats.SilenceSubProtocol);
+        control.Options.AddSubProtocol(AudioFormats.SubProtocol);
+    }
+
     /// <summary>An older server would take or send full stereo whatever it was asked for.</summary>
     public static void CheckVersion(ClientWebSocket control)
     {
-        if (control.SubProtocol != AudioFormats.SubProtocol)
+        if (control.SubProtocol is not (AudioFormats.SubProtocol or AudioFormats.SilenceSubProtocol))
         {
             throw new InvalidDataException("The Pi's software is older than this program: update the Pi.");
         }
