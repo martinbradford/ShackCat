@@ -43,6 +43,7 @@ internal sealed partial class TransmitAudio : BackgroundService
         return new
         {
             connected = _buffer is not null,
+            format = _buffer?.Format.ToString(),
             bufferMs = _buffer?.TargetMs ?? 0,
             levelMs = Math.Round(stats.LevelMs),
             gaps = stats.Gaps,
@@ -54,7 +55,7 @@ internal sealed partial class TransmitAudio : BackgroundService
     }
 
     /// <summary>Only one client can supply transmit audio at a time. Returns null if one already does.</summary>
-    public JitterBuffer? Connect(Guid client, int bufferMs, bool automatic)
+    public JitterBuffer? Connect(Guid client, int bufferMs, bool automatic, AudioFormat format)
     {
         lock (_lock)
         {
@@ -64,7 +65,7 @@ internal sealed partial class TransmitAudio : BackgroundService
             }
 
             _client = client;
-            _buffer = new JitterBuffer(bufferMs) { Automatic = automatic };
+            _buffer = new JitterBuffer(bufferMs, format) { Automatic = automatic };
             _wanted.Set();
             return _buffer;
         }

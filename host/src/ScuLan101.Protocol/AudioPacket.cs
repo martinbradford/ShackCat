@@ -15,8 +15,8 @@ public enum PacketKind : byte
 /// earlier block. All little-endian. See docs/audio.md for the layout.
 /// </summary>
 /// <remarks>
-/// A block is 480 bytes: 5 ms of one channel, or 2.5 ms of two. With its repeat that stays
-/// well under the size at which networks and VPNs split packets.
+/// A full block is 480 bytes: 5 ms of one channel, or 2.5 ms of two. With its repeat that stays
+/// well under the size at which networks and VPNs split packets. A narrow block is 5 ms.
 /// </remarks>
 public readonly ref struct AudioPacket
 {
@@ -25,11 +25,15 @@ public readonly ref struct AudioPacket
     public const int MaximumBytes = HeaderBytes + (2 * BlockBytes);
     private const byte Version = 1;
 
+    // Added to the channel count, so an older program refuses the packet.
+    private const int NarrowFlag = 0x10;
+
     public PacketKind Kind { get; private init; }
 
     /// <summary>Issued over TCP when the link is set up, so stray packets are ignored.</summary>
     public ulong Token { get; private init; }
 
+    public AudioFormat Format { get; private init; }
     public int Channels { get; private init; }
     public uint Sequence { get; private init; }
 
@@ -49,15 +53,17 @@ public readonly ref struct AudioPacket
     }
 
     /// <summary>Returns the length. Pass an empty <paramref name="repeat"/> to leave it out.</summary>
-    public static int WriteAudio(Span<byte> packet, ulong token, int channels, uint sequence, uint sentMicroseconds,
-        ReadOnlySpan<byte> block, int repeatAge, ReadOnlySpan<byte> repeat)
+    public static int WriteAudio(Span<byte> packet, ulong token, AudioFormat format, int channels, uint sequence,
+        uint sentMicroseconds, ReadOnlySpan<byte> block, int repeatAge, ReadOnlySpan<byte> repeat)
     {
-        if (block.Length != BlockBytes || (repeat.Length != 0 && repeat.Length != BlockBytes))
+        int size = SizeOf(format, channels);
+        if (block.Length != size || (repeat.Length != 0 && repeat.Length != size))
         {
-            throw new ArgumentException("Audio blocks must be 480 bytes.");
+            throw new ArgumentException($"Audio blocks must be {size} bytes.");
         }
 
-        int length = WriteHeader(packet, PacketKind.Audio, channels, repeat.IsEmpty ? 0 : repeatAge, token, sequence, sentMicroseconds);
+        int length = WriteHeader(packet, PacketKind.Audio, channels | (format == AudioFormat.Narrow ? NarrowFlag : 0),
+            repeat.IsEmpty ? 0 : repeatAge, token, sequence, sentMicroseconds);
         block.CopyTo(packet[length..]);
         length += block.Length;
         repeat.CopyTo(packet[length..]);
@@ -74,12 +80,14 @@ public readonly ref struct AudioPacket
         }
 
         PacketKind kind = (PacketKind)data[1];
-        int channels = data[2];
+        AudioFormat format = (data[2] & NarrowFlag) != 0 ? AudioFormat.Narrow : AudioFormat.Full;
+        int channels = data[2] & ~NarrowFlag;
+        int size = SizeOf(format, channels);
         int repeatAge = data[3];
         int expected = kind switch
         {
             PacketKind.Hello => HeaderBytes,
-            PacketKind.Audio when channels is 1 or 2 => HeaderBytes + (repeatAge > 0 ? 2 * BlockBytes : BlockBytes),
+            PacketKind.Audio when channels is 1 or 2 => HeaderBytes + (repeatAge > 0 ? 2 * size : size),
             _ => -1,
         };
         if (data.Length != expected)
@@ -91,15 +99,22 @@ public readonly ref struct AudioPacket
         packet = new AudioPacket
         {
             Kind = kind,
+            Format = format,
             Channels = channels,
             RepeatAge = repeatAge,
             Token = BinaryPrimitives.ReadUInt64LittleEndian(data[4..]),
             Sequence = BinaryPrimitives.ReadUInt32LittleEndian(data[12..]),
             SentMicroseconds = BinaryPrimitives.ReadUInt32LittleEndian(data[16..]),
-            Block = audio ? data.Slice(HeaderBytes, BlockBytes) : default,
-            Repeat = audio && repeatAge > 0 ? data[(HeaderBytes + BlockBytes)..] : default,
+            Block = audio ? data.Slice(HeaderBytes, size) : default,
+            Repeat = audio && repeatAge > 0 ? data[(HeaderBytes + size)..] : default,
         };
         return true;
+    }
+
+    /// <summary>The size of the block in one packet. Two full channels need two packets for 5 ms.</summary>
+    public static int SizeOf(AudioFormat format, int channels)
+    {
+        return format == AudioFormat.Full ? BlockBytes : format.BlockBytes(channels);
     }
 
     private static int WriteHeader(Span<byte> packet, PacketKind kind, int channels, int repeatAge, ulong token,
@@ -116,17 +131,6 @@ public readonly ref struct AudioPacket
     }
 }
 
-/// <summary>Which of the two channels a UDP link carries.</summary>
-public enum PacketChannels
-{
-    Left,
-    Right,
-    Both,
-
-    /// <summary>One channel, the average of the two.</summary>
-    Mixed,
-}
-
 /// <summary>Turns 5 ms blocks of 16-bit stereo into packets, each repeating the block from 20 ms before.</summary>
 /// <remarks>
 /// Packets are often lost a few at a time. A repeat of the block just before would be lost
@@ -134,64 +138,51 @@ public enum PacketChannels
 /// </remarks>
 public sealed class PacketBuilder
 {
-    /// <summary>5 ms of 48 kHz, 16-bit stereo.</summary>
-    public const int StereoBytes = 960;
-
     private readonly ulong _token;
-    private readonly PacketChannels _channels;
-    private readonly byte[] _current = new byte[AudioPacket.BlockBytes];
+    private readonly AudioEncoder _encoder;
+    private readonly byte[] _encoded;
     private readonly byte[][] _sent;
     private readonly uint[] _sentSequences;
     private int _next;
     private int _held;
 
-    public PacketBuilder(ulong token, PacketChannels channels)
+    public PacketBuilder(ulong token, AudioFormat format, PacketChannels channels)
     {
         _token = token;
-        _channels = channels;
+        _encoder = new AudioEncoder(format, channels);
+        _encoded = new byte[format.BlockBytes(_encoder.ChannelCount)];
         int age = 4 * PacketsPerBlock;
         _sent = new byte[age][];
         _sentSequences = new uint[age];
         for (int i = 0; i < age; i++)
         {
-            _sent[i] = new byte[AudioPacket.BlockBytes];
+            _sent[i] = new byte[_encoded.Length / PacketsPerBlock];
         }
     }
 
-    /// <summary>Two channels don't fit in one packet with a repeat, so they go as two halves.</summary>
-    public int PacketsPerBlock => _channels == PacketChannels.Both ? 2 : 1;
+    /// <summary>Two full channels don't fit in one packet with a repeat, so they go as two halves.</summary>
+    public int PacketsPerBlock => _encoder.Format == AudioFormat.Full ? _encoder.ChannelCount : 1;
 
     /// <summary>
-    /// Builds packet <paramref name="part"/> of a block and returns its length.
-    /// <paramref name="sequence"/> counts 5 ms blocks, and may skip any that were never captured.
+    /// Builds packet <paramref name="part"/> of a block and returns its length. Build each part
+    /// once, in order. <paramref name="sequence"/> counts 5 ms blocks, and may skip any that
+    /// were never captured.
     /// </summary>
     public int Build(uint sequence, int part, uint sentMicroseconds, ReadOnlySpan<byte> stereo, Span<byte> packet)
     {
-        uint number = unchecked((sequence * (uint)PacketsPerBlock) + (uint)part);
-        if (_channels == PacketChannels.Both)
+        if (part == 0)
         {
-            stereo.Slice(part * AudioPacket.BlockBytes, AudioPacket.BlockBytes).CopyTo(_current);
-        }
-        else
-        {
-            ReadOnlySpan<short> from = MemoryMarshal.Cast<byte, short>(stereo[..StereoBytes]);
-            Span<short> to = MemoryMarshal.Cast<byte, short>(_current.AsSpan());
-            for (int i = 0; i < to.Length; i++)
-            {
-                to[i] = _channels switch
-                {
-                    PacketChannels.Left => from[2 * i],
-                    PacketChannels.Right => from[(2 * i) + 1],
-                    _ => (short)((from[2 * i] + from[(2 * i) + 1]) / 2),
-                };
-            }
+            _encoder.Encode(stereo).CopyTo(_encoded);
         }
 
+        uint number = unchecked((sequence * (uint)PacketsPerBlock) + (uint)part);
+        int size = _encoded.Length / PacketsPerBlock;
+        ReadOnlySpan<byte> current = _encoded.AsSpan(part * size, size);
         int age = _sent.Length;
         bool repeat = _held == age && unchecked(number - _sentSequences[_next]) == age;
-        int length = AudioPacket.WriteAudio(packet, _token, _channels == PacketChannels.Both ? 2 : 1, number,
-            sentMicroseconds, _current, age, repeat ? _sent[_next] : default);
-        _current.CopyTo(_sent[_next], 0);
+        int length = AudioPacket.WriteAudio(packet, _token, _encoder.Format, _encoder.ChannelCount, number,
+            sentMicroseconds, current, age, repeat ? _sent[_next] : default);
+        current.CopyTo(_sent[_next]);
         _sentSequences[_next] = number;
         _next = (_next + 1) % age;
         _held = Math.Min(_held + 1, age);

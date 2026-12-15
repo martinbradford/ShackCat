@@ -80,4 +80,4 @@ The first WSJT-X transmissions broke up: the audio thread waited for a lock that
 
 ## Safety tests
 
-`host/tests/transmit/run.sh` checks every rule on this page: each way a transmission may start, must be refused or must stop, over both audio links, then recovery from a crash, switching the radio on and off, the dashboard, and raw CAT. It runs on the Pi with a separate copy of the server and a simulated radio, so the real radio and the installed server aren't touched. Run it before installing any change that affects transmit. It takes about 6 minutes.
+`host/tests/transmit/run.sh` checks every rule on this page: each way a transmission may start, must be refused or must stop, over both audio links and in both audio formats, then recovery from a crash, switching the radio on and off, the dashboard, and raw CAT. It runs on the Pi with a separate copy of the server and a simulated radio, so the real radio and the installed server aren't touched. Run it before installing any change that affects transmit. It takes about 10 minutes.

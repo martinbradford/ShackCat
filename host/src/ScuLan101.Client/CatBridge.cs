@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.IO.Ports;
 using System.Net.Sockets;
+using System.Text;
 
 namespace ScuLan101.Client;
 
@@ -8,6 +10,10 @@ namespace ScuLan101.Client;
 /// COM ports, this holds one end and a radio program opens the other, as if it were the
 /// radio's own port. The Pi checks every command.
 /// </summary>
+/// <remarks>
+/// A program switches the radio's reports (Auto Information) on once, when it starts, and can't
+/// see that the network or the Pi has been away. So this asks for them again after a break.
+/// </remarks>
 internal sealed class CatBridge
 {
     private static readonly TimeSpan _connectLimit = TimeSpan.FromSeconds(5);
@@ -15,7 +21,12 @@ internal sealed class CatBridge
     private readonly string _portName;
     private readonly string _host;
     private readonly int _piPort;
+    private static readonly byte[] _reportsOn = "AI1;"u8.ToArray();
+    private static readonly byte[] _reportsOff = "AI0;"u8.ToArray();
+    private static readonly TimeSpan _absentAfter = TimeSpan.FromSeconds(5);
+
     private volatile string _state = "Starting";
+    private volatile bool _reportsWanted;
 
     public CatBridge(string portName, string host, int piPort)
     {
@@ -75,9 +86,14 @@ internal sealed class CatBridge
         _state = $"{_portName} is connected to the Pi";
         using CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(stop);
 
+        if (_reportsWanted)
+        {
+            await network.WriteAsync(_reportsOn, end.Token).ConfigureAwait(false);
+        }
+
         // Waiting to read a serial port can't always be cancelled. Closing it ends the wait.
-        Task toPi = CopyAsync(port.BaseStream, network, end.Token);
-        Task toProgram = CopyAsync(network, port.BaseStream, end.Token);
+        Task toPi = CarryCommandsAsync(port.BaseStream, network, end.Token);
+        Task toProgram = CarryAnswersAsync(network, port, end.Token);
         Task first = await Task.WhenAny(toPi, toProgram, Task.Delay(Timeout.Infinite, end.Token)).ConfigureAwait(false);
         await end.CancelAsync().ConfigureAwait(false);
         pi.Close();
@@ -87,19 +103,58 @@ internal sealed class CatBridge
         await first.ConfigureAwait(false);
     }
 
-    private static async Task CopyAsync(Stream from, Stream to, CancellationToken stop)
+    private async Task CarryCommandsAsync(Stream program, NetworkStream pi, CancellationToken stop)
     {
         byte[] data = new byte[1024];
+        StringBuilder command = new();
         int length;
-        while ((length = await from.ReadAsync(data, stop).ConfigureAwait(false)) > 0)
+        while ((length = await program.ReadAsync(data, stop).ConfigureAwait(false)) > 0)
+        {
+            foreach (byte value in data.AsSpan(0, length))
+            {
+                if (value != ';')
+                {
+                    // Only the start matters, and a program at the wrong speed may never send a semicolon.
+                    if (command.Length < 10)
+                    {
+                        command.Append((char)value);
+                    }
+
+                    continue;
+                }
+
+                string complete = command.ToString().Trim().ToUpperInvariant();
+                command.Clear();
+                _reportsWanted = complete == "AI1" || (_reportsWanted && complete != "AI0");
+            }
+
+            await pi.WriteAsync(data.AsMemory(0, length), stop).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CarryAnswersAsync(NetworkStream pi, SerialPort program, CancellationToken stop)
+    {
+        byte[] data = new byte[1024];
+        long unreadSince = 0;
+        int length;
+        while ((length = await pi.ReadAsync(data, stop).ConfigureAwait(false)) > 0)
         {
             try
             {
-                await to.WriteAsync(data.AsMemory(0, length), stop).ConfigureAwait(false);
+                // Not WriteAsync, which would wait for ever when nothing reads the other end.
+                await Task.Run(() => program.Write(data, 0, length), stop).ConfigureAwait(false);
+                unreadSince = 0;
             }
             catch (TimeoutException)
             {
-                // No program has the other end open, so nobody misses this answer.
+                // No program has the other end open, so nobody misses this answer. If it was
+                // closed without switching its reports off, they would pile up.
+                unreadSince = unreadSince == 0 ? Stopwatch.GetTimestamp() : unreadSince;
+                if (_reportsWanted && Stopwatch.GetElapsedTime(unreadSince) > _absentAfter)
+                {
+                    _reportsWanted = false;
+                    await pi.WriteAsync(_reportsOff, stop).ConfigureAwait(false);
+                }
             }
         }
     }

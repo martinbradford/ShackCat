@@ -83,6 +83,8 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_OUTPUT_DEVICE` | Windows default | Name of the sound output to play through |
 | `SCULAN101_BUFFER_MS` | `60` | Audio held ready to cover pauses, 20 to 500 ms. Used for transmit audio too |
 | `SCULAN101_AUDIO_LINK` | `tcp` | How the client carries audio: `tcp` for the original link or `udp` for the enhanced one. Set by the client's **Audio link** box |
+| `SCULAN101_RX_FORMAT` | `full` | Receive audio on the network: `full` (48 kHz) or `narrow` (12 kHz, about a third of the traffic). Set by the client's **Receive quality** box |
+| `SCULAN101_TX_FORMAT` | `full` | The same for transmit audio. Set by the client's **Send quality** box |
 | `SCULAN101_BUFFER_SILENCE_MS` | `500` | Silence the automatic buffer may allow in 10 minutes, in milliseconds, from 0 to 10000. More gives a smaller buffer |
 | `SCULAN101_BUFFER_AUTO` | `1` | `1` lets the buffer choose its own size, starting from `SCULAN101_BUFFER_MS`. `0` keeps that size |
 | `SCULAN101_CAT_COM_PORT` | (none) | The client's end of a pair of virtual COM ports |

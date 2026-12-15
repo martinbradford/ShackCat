@@ -1,3 +1,5 @@
+using ScuLan101.Protocol;
+
 namespace ScuLan101.Client;
 
 /// <summary>
@@ -11,6 +13,8 @@ internal sealed class ClientSettings
     private const string TransmitInputName = "SCULAN101_TX_INPUT_DEVICE";
     private const string AutomaticName = "SCULAN101_BUFFER_AUTO";
     private const string LinkName = "SCULAN101_AUDIO_LINK";
+    private const string ReceiveFormatName = "SCULAN101_RX_FORMAT";
+    private const string TransmitFormatName = "SCULAN101_TX_FORMAT";
     private const string SilenceName = "SCULAN101_BUFFER_SILENCE_MS";
     private const string CatComPortName = "SCULAN101_CAT_COM_PORT";
     private const string RawCatPortName = "SCULAN101_RAW_CAT_PORT";
@@ -28,6 +32,8 @@ internal sealed class ClientSettings
     public int RawCatPort { get; init; }
 
     public AudioLink Link { get; set; }
+    public AudioFormat ReceiveFormat { get; set; }
+    public AudioFormat TransmitFormat { get; set; }
     public int BufferMs { get; set; }
 
     /// <summary>Silence the automatic receive buffer may allow in 10 minutes, in milliseconds.</summary>
@@ -47,6 +53,8 @@ internal sealed class ClientSettings
             Link = string.Equals(Environment.GetEnvironmentVariable(LinkName)?.Trim(), "udp", StringComparison.OrdinalIgnoreCase)
                 ? AudioLink.Udp
                 : AudioLink.Tcp,
+            ReceiveFormat = LoadFormat(ReceiveFormatName),
+            TransmitFormat = LoadFormat(TransmitFormatName),
             BufferMs = int.TryParse(Environment.GetEnvironmentVariable(BufferName), out int milliseconds)
                 ? Math.Clamp(milliseconds, 20, 500)
                 : 60,
@@ -65,8 +73,17 @@ internal sealed class ClientSettings
         SaveOne(CatComPortName, CatComPort);
         SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
         SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
+        SaveOne(ReceiveFormatName, ReceiveFormat == AudioFormat.Narrow ? "narrow" : "full");
+        SaveOne(TransmitFormatName, TransmitFormat == AudioFormat.Narrow ? "narrow" : "full");
         SaveOne(SilenceName, AcceptedSilenceMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static AudioFormat LoadFormat(string name)
+    {
+        return string.Equals(Environment.GetEnvironmentVariable(name)?.Trim(), "narrow", StringComparison.OrdinalIgnoreCase)
+            ? AudioFormat.Narrow
+            : AudioFormat.Full;
     }
 
     private static void SaveOne(string name, string value)

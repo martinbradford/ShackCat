@@ -96,7 +96,8 @@ internal static class Program
             return;
         }
 
-        using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
+        (AudioFormat format, PacketChannels channels) = ReadFormat(context);
+        using WebSocket socket = await AcceptAsync(context);
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(
             context.RequestAborted, connection.Stopping);
         Guid id = connection.Id;
@@ -109,18 +110,20 @@ internal static class Program
             if (link is not null)
             {
                 await SendTextAsync(socket, link.Offer, stop.Token);
-                PacketChannels channels = Enum.TryParse(context.Request.Query["channels"], true, out PacketChannels wanted)
-                    && Enum.IsDefined(wanted) ? wanted : PacketChannels.Both;
-                await SendPacketsAsync(link, blocks, channels, stop.Token);
+                await SendPacketsAsync(link, blocks, format, channels, stop.Token);
                 logger.LogInformation("{Remote}: UDP audio ended, nothing heard from the client", link.Client);
                 await stop.CancelAsync();
                 await closed;
                 return;
             }
 
+            AudioEncoder encoder = new(format, channels);
+            byte[] encoded = new byte[sizeof(uint) + format.BlockBytes(encoder.ChannelCount)];
             await foreach (byte[] block in blocks.ReadAllAsync(stop.Token))
             {
-                await socket.SendAsync(block, WebSocketMessageType.Binary, true, stop.Token);
+                block.AsSpan(0, sizeof(uint)).CopyTo(encoded);
+                encoder.Encode(block.AsSpan(sizeof(uint))).CopyTo(encoded.AsSpan(sizeof(uint)));
+                await socket.SendAsync(encoded, WebSocketMessageType.Binary, true, stop.Token);
             }
 
             await closed;
@@ -136,10 +139,10 @@ internal static class Program
     }
 
     /// <summary>Sends the radio's audio as packets until the client has been silent for too long.</summary>
-    private static async Task SendPacketsAsync(UdpAudio.Link link, ChannelReader<byte[]> blocks, PacketChannels channels,
-        CancellationToken stop)
+    private static async Task SendPacketsAsync(UdpAudio.Link link, ChannelReader<byte[]> blocks, AudioFormat format,
+        PacketChannels channels, CancellationToken stop)
     {
-        PacketBuilder builder = new(link.Token, channels);
+        PacketBuilder builder = new(link.Token, format, channels);
         byte[] packet = new byte[AudioPacket.MaximumBytes];
         await foreach (byte[] block in blocks.ReadAllAsync(stop))
         {
@@ -155,6 +158,31 @@ internal static class Program
                 await link.SendAsync(packet.AsMemory(0, length), stop);
             }
         }
+    }
+
+    /// <summary>
+    /// The format a client asked for. Over TCP, a client that doesn't know about formats always
+    /// gets and sends full stereo. Over UDP, each packet says what it holds.
+    /// </summary>
+    private static (AudioFormat Format, PacketChannels Channels) ReadFormat(HttpContext context)
+    {
+        bool knowsFormats = KnowsFormats(context);
+        AudioFormat format = knowsFormats && Enum.TryParse(context.Request.Query["format"], true, out AudioFormat asked)
+            && Enum.IsDefined(asked) ? asked : AudioFormat.Full;
+        PacketChannels channels = (knowsFormats || WantsUdp(context))
+            && Enum.TryParse(context.Request.Query["channels"], true, out PacketChannels wanted)
+            && Enum.IsDefined(wanted) ? wanted : PacketChannels.Both;
+        return (format, channels);
+    }
+
+    private static bool KnowsFormats(HttpContext context)
+    {
+        return context.WebSockets.WebSocketRequestedProtocols.Contains(AudioFormats.SubProtocol);
+    }
+
+    private static Task<WebSocket> AcceptAsync(HttpContext context)
+    {
+        return context.WebSockets.AcceptWebSocketAsync(KnowsFormats(context) ? AudioFormats.SubProtocol : null);
     }
 
     private static bool WantsUdp(HttpContext context)
@@ -221,9 +249,11 @@ internal static class Program
         }
 
         Guid id = Guid.NewGuid();
+        (AudioFormat format, PacketChannels sent) = ReadFormat(context);
+        int channels = sent == PacketChannels.Both ? 2 : 1;
         int bufferMs = int.TryParse(context.Request.Query["bufferMs"], out int asked) ? Math.Clamp(asked, 20, 500) : 100;
         bool automatic = bool.TryParse(context.Request.Query["automatic"], out bool wanted) && wanted;
-        if (audio.Connect(id, bufferMs, automatic) is not JitterBuffer buffer)
+        if (audio.Connect(id, bufferMs, automatic, format) is not JitterBuffer buffer)
         {
             // Locked, or another computer is already connected.
             context.Response.StatusCode = control.Enabled ? StatusCodes.Status409Conflict : StatusCodes.Status423Locked;
@@ -240,7 +270,7 @@ internal static class Program
                 return;
             }
 
-            using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
+            using WebSocket socket = await AcceptAsync(context);
             using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(
                 context.RequestAborted, connection.Stopping);
             control.AudioStarted(context.Connection.RemoteIpAddress);
@@ -252,6 +282,8 @@ internal static class Program
             }
 
             byte[] block = new byte[8192];
+            short[] stereo = new short[block.Length];
+            int expected = sizeof(uint) + format.BlockBytes(channels);
             while (true)
             {
                 ValueWebSocketReceiveResult result = await socket.ReceiveAsync(block.AsMemory(), stop.Token);
@@ -260,14 +292,14 @@ internal static class Program
                     break;
                 }
 
-                // A block is a sequence number and whole stereo frames, in one piece.
-                if (!result.EndOfMessage || result.Count <= sizeof(uint) || result.Count % 4 != 0)
+                // A block is a sequence number and 5 ms of audio, in one piece.
+                if (!result.EndOfMessage || result.Count != expected)
                 {
                     break;
                 }
 
                 buffer.Write(BinaryPrimitives.ReadUInt32LittleEndian(block),
-                    MemoryMarshal.Cast<byte, short>(block.AsSpan(sizeof(uint), result.Count - sizeof(uint))));
+                    AudioFormats.AsStereo(block.AsSpan(sizeof(uint), result.Count - sizeof(uint)), channels, stereo));
                 control.AudioArrived();
             }
         }
@@ -292,8 +324,10 @@ internal static class Program
         PacketReceiver receiver = new(buffer);
         using UdpAudio.Link? link = udp.Open(client, (packet, now) =>
         {
-            receiver.Add(packet, now);
-            control.AudioArrived();
+            if (receiver.Add(packet, now))
+            {
+                control.AudioArrived();
+            }
         });
         if (link is null)
         {
@@ -331,8 +365,8 @@ internal static class Program
     private static void LogTransmitLink(ILogger logger, IPAddress client, PacketReceiver receiver, JitterBuffer buffer)
     {
         BufferStats stats = buffer.GetStats();
-        logger.LogInformation("{Remote}: transmit audio over UDP, buffer {Target} ms, gaps {Gaps}, blocks lost {Lost}, {Packets}",
-            client, buffer.TargetMs, stats.Gaps, stats.BlocksLost, receiver.GetStats());
+        logger.LogInformation("{Remote}: transmit audio over UDP, {Format}, buffer {Target} ms, gaps {Gaps}, blocks lost {Lost}, {Packets}",
+            client, buffer.Format, buffer.TargetMs, stats.Gaps, stats.BlocksLost, receiver.GetStats());
     }
 
     private static async Task LogReportsUntilCloseAsync(WebSocket socket, IPAddress? remote, ILogger logger,

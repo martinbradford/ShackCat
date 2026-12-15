@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace ScuLan101.Protocol;
 
 /// <summary>
@@ -25,7 +23,7 @@ public sealed class PacketReceiver
 
     private readonly JitterBuffer _buffer;
     private readonly Lock _lock = new();
-    private readonly short[] _stereo = new short[AudioPacket.BlockBytes];
+    private readonly short[] _stereo;
     private bool _started;
     private int _channels;
     private uint _highest;
@@ -40,6 +38,7 @@ public sealed class PacketReceiver
     public PacketReceiver(JitterBuffer buffer)
     {
         _buffer = buffer;
+        _stereo = new short[AudioPacket.SizeOf(buffer.Format, 1)];
     }
 
     public PacketStats GetStats()
@@ -71,9 +70,17 @@ public sealed class PacketReceiver
         }
     }
 
-    /// <summary>Takes one audio packet, with the receiver's clock in microseconds.</summary>
-    public void Add(AudioPacket packet, uint nowMicroseconds)
+    /// <summary>
+    /// Takes one audio packet, with the receiver's clock in microseconds. Returns false if it
+    /// isn't in the buffer's format.
+    /// </summary>
+    public bool Add(AudioPacket packet, uint nowMicroseconds)
     {
+        if (packet.Format != _buffer.Format)
+        {
+            return false;
+        }
+
         lock (_lock)
         {
             int ahead = _started ? unchecked((int)(packet.Sequence - _highest)) : 0;
@@ -87,7 +94,7 @@ public sealed class PacketReceiver
                 _received++;
                 StartDelays(packet, nowMicroseconds);
                 Offer(packet.Sequence, packet.Block, true);
-                return;
+                return true;
             }
 
             _received++;
@@ -102,24 +109,14 @@ public sealed class PacketReceiver
             }
 
             _ = Offer(packet.Sequence, packet.Block, unchecked((int)(packet.Sequence - _highest)) > 0);
+            return true;
         }
     }
 
     /// <summary>Returns true if the block was wanted.</summary>
     private bool Offer(uint sequence, ReadOnlySpan<byte> block, bool isNew)
     {
-        ReadOnlySpan<short> samples = MemoryMarshal.Cast<byte, short>(block);
-        if (_channels == 1)
-        {
-            for (int i = 0; i < samples.Length; i++)
-            {
-                _stereo[2 * i] = samples[i];
-                _stereo[(2 * i) + 1] = samples[i];
-            }
-
-            samples = _stereo;
-        }
-
+        ReadOnlySpan<short> samples = AudioFormats.AsStereo(block, _channels, _stereo);
         if (!isNew)
         {
             return _buffer.TryFillMissing(sequence, samples);

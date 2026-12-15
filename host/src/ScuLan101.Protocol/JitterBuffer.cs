@@ -6,7 +6,7 @@ public readonly record struct BufferStats(
 
 /// <summary>
 /// Holds a little audio between the network and the sound card, so short pauses in either
-/// aren't heard. Audio is 48 kHz, 16-bit stereo in, and 48 kHz float stereo out.
+/// aren't heard. Audio is 16-bit stereo in, at the rate of its format, and 48 kHz float stereo out.
 /// No I/O and no clock, so it can be tested anywhere.
 /// </summary>
 /// <remarks>
@@ -47,6 +47,17 @@ public sealed class JitterBuffer
 
     private readonly Lock _lock = new();
 
+    // Times and positions are always in 48 kHz samples. Narrow audio fills only every fourth
+    // place, and the samples between are worked out as they are played.
+    private readonly int _reduction;
+
+    // How far past the one being played the samples must be known.
+    private readonly int _ahead;
+
+    // The last few worked-out samples of narrow audio, since each is wanted several times.
+    private readonly long[] _filledFrames = [-1, -1, -1, -1];
+    private readonly float[] _filled = new float[4 * Channels];
+
     // How many pauses of each length, in milliseconds, for each minute and altogether.
     private readonly int[,] _pauses = new int[Periods, (LongestPauseFrames / FramesPerMs) + 1];
     private readonly int[] _allPauses = new int[(LongestPauseFrames / FramesPerMs) + 1];
@@ -76,10 +87,15 @@ public sealed class JitterBuffer
     private long _skips;
     private long _silentFrames;
 
-    public JitterBuffer(int targetMs)
+    public JitterBuffer(int targetMs, AudioFormat format = AudioFormat.Full)
     {
+        Format = format;
+        _reduction = format.Reduction();
+        _ahead = format == AudioFormat.Narrow ? NarrowFilter.Half + 2 : 2;
         TargetMs = targetMs;
     }
+
+    public AudioFormat Format { get; }
 
     public int TargetMs
     {
@@ -194,7 +210,7 @@ public sealed class JitterBuffer
     {
         lock (_lock)
         {
-            int frames = samples.Length / Channels;
+            int frames = samples.Length / Channels * _reduction;
             if (_haveSequence && sequence != _nextSequence)
             {
                 // Silence in place of missing blocks keeps the timing right.
@@ -209,10 +225,8 @@ public sealed class JitterBuffer
 
             _haveSequence = true;
             _nextSequence = unchecked(sequence + 1);
-            for (int i = 0; i < frames; i++)
-            {
-                Append(samples[2 * i] / 32768f, samples[(2 * i) + 1] / 32768f);
-            }
+            StoreBlock(_written, samples);
+            _written += frames;
 
             // Nothing is reading, or it has stalled for a long time: keep only the newest audio.
             if (Level > Capacity - SampleRate)
@@ -239,11 +253,11 @@ public sealed class JitterBuffer
                 return false;
             }
 
-            int frames = samples.Length / Channels;
+            int frames = samples.Length / Channels * _reduction;
             long start = _written - (unchecked(_nextSequence - sequence) * (long)frames);
 
-            // The sound card may be about to blend the next two samples.
-            double late = _position + 2 - start;
+            // The sound card may be about to blend the next few samples.
+            double late = _position + _ahead - start;
             if (late > 0)
             {
                 // A larger buffer would have had time for it.
@@ -251,10 +265,7 @@ public sealed class JitterBuffer
                 return false;
             }
 
-            for (int i = 0; i < frames; i++)
-            {
-                Store(start + i, samples[2 * i] / 32768f, samples[(2 * i) + 1] / 32768f);
-            }
+            StoreBlock(start, samples);
 
             _blocksLost--;
             return true;
@@ -268,10 +279,10 @@ public sealed class JitterBuffer
         {
             int frames = output.Length / Channels;
             TuneSize(frames);
-            if (!_playing && Level >= Math.Max(_targetFrames, frames + 4))
+            if (!_playing && Level >= Math.Max(_targetFrames, frames + _ahead + 2))
             {
                 // Audio that arrived in a burst after a pause is old, so start from the target level.
-                _position = _written - (long)Math.Max(_targetFrames, frames + 4);
+                _position = _written - (long)Math.Max(_targetFrames, frames + _ahead + 2);
                 _smoothedLevel = Level;
                 _playing = true;
                 _everPlayed = true;
@@ -294,7 +305,7 @@ public sealed class JitterBuffer
 
             // What is left after this read is the margin that was to spare.
             double spare = Level - frames;
-            if (spare < 4)
+            if (spare < _ahead + 2)
             {
                 _playing = false;
                 _lowestLevel = 0;
@@ -347,7 +358,7 @@ public sealed class JitterBuffer
         if (_starved)
         {
             _starvedFrames += frames;
-            gapEnded = Level >= frames + 4;
+            gapEnded = Level >= frames + _ahead + 2;
             if (gapEnded)
             {
                 _starved = false;
@@ -444,7 +455,41 @@ public sealed class JitterBuffer
 
     private float Sample(long frame, int channel)
     {
-        return frame < 0 ? 0f : _samples[((frame % Capacity) * Channels) + channel];
+        if (frame < 0)
+        {
+            return 0f;
+        }
+
+        if (_reduction == 1)
+        {
+            return _samples[((frame % Capacity) * Channels) + channel];
+        }
+
+        int place = (int)(frame % _filledFrames.Length);
+        if (_filledFrames[place] != frame)
+        {
+            _filledFrames[place] = frame;
+            for (int i = 0; i < Channels; i++)
+            {
+                _filled[(place * Channels) + i] = Filter(frame, i);
+            }
+        }
+
+        return _filled[(place * Channels) + channel];
+    }
+
+    /// <summary>The narrow audio's value at one 48 kHz sample, from the 12 kHz samples around it.</summary>
+    private float Filter(long frame, int channel)
+    {
+        float[] weights = NarrowFilter.Weights;
+        long first = Math.Max(0, (frame - NarrowFilter.Half + _reduction - 1) / _reduction * _reduction);
+        float sum = 0;
+        for (long i = first; i <= frame + NarrowFilter.Half; i += _reduction)
+        {
+            sum += _samples[((i % Capacity) * Channels) + channel] * weights[(int)Math.Abs(i - frame)];
+        }
+
+        return sum * _reduction;
     }
 
     /// <summary>Remembers which blocks the silence stands for, in case they turn up late.</summary>
@@ -468,24 +513,25 @@ public sealed class JitterBuffer
         }
     }
 
-    private void Append(float left, float right)
+    private void StoreBlock(long start, ReadOnlySpan<short> samples)
     {
-        Store(_written, left, right);
-        _written++;
-    }
-
-    private void Store(long frame, float left, float right)
-    {
-        long index = (frame % Capacity) * Channels;
-        _samples[index] = left;
-        _samples[index + 1] = right;
+        for (int i = 0; i < samples.Length / Channels; i++)
+        {
+            long index = ((start + (i * _reduction)) % Capacity) * Channels;
+            _samples[index] = samples[2 * i] / 32768f;
+            _samples[index + 1] = samples[(2 * i) + 1] / 32768f;
+        }
     }
 
     private void AppendSilence(int frames)
     {
         for (int i = 0; i < frames; i++)
         {
-            Append(0f, 0f);
+            long index = ((_written + i) % Capacity) * Channels;
+            _samples[index] = 0f;
+            _samples[index + 1] = 0f;
         }
+
+        _written += frames;
     }
 }

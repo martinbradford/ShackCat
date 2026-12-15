@@ -29,6 +29,8 @@ internal sealed class AudioSender
 
     private readonly Uri _address;
     private readonly AudioLink _link;
+    private readonly AudioFormat _format;
+    private readonly PacketChannels _channels;
 
     // Late transmit audio is useless, so at most half a second waits for the network.
     private readonly Channel<byte[]> _blocks = Channel.CreateBounded<byte[]>(
@@ -40,13 +42,18 @@ internal sealed class AudioSender
     private uint _sequence;
     private volatile string _state = "Connecting";
 
-    public AudioSender(string server, int bufferMs, bool automatic, AudioLink link = AudioLink.Tcp)
+    public AudioSender(string server, int bufferMs, bool automatic, AudioLink link, AudioFormat format)
     {
         _link = link;
-        _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}&automatic={automatic}{(link == AudioLink.Udp ? "&link=udp" : "")}");
+        _format = format;
+
+        // One channel halves the traffic. Programs such as WSJT-X play the same on both.
+        _channels = link == AudioLink.Tcp && format == AudioFormat.Full ? PacketChannels.Both : PacketChannels.Mixed;
+        _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}&automatic={automatic}&channels={_channels}&format={format}{(link == AudioLink.Udp ? "&link=udp" : "")}");
     }
 
     public string State => _state;
+    public TrafficMeter Traffic { get; } = new();
 
     /// <summary>The loudest sample heard since the last call, from 0 to 1.</summary>
     public double TakePeak()
@@ -85,6 +92,7 @@ internal sealed class AudioSender
         {
             using ClientWebSocket socket = new();
             socket.Options.Proxy = null;
+            socket.Options.AddSubProtocol(AudioFormats.SubProtocol);
             socket.Options.CollectHttpResponseDetails = true;
             try
             {
@@ -112,9 +120,12 @@ internal sealed class AudioSender
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(_sendLimit);
         await socket.ConnectAsync(_address, timeout.Token).ConfigureAwait(false);
+        PacketLink.CheckVersion(socket);
         if (_link == AudioLink.Tcp)
         {
-            await SendBlocksAsync(block => SendBlockAsync(socket, block, timeout), Task.Delay(Timeout.Infinite, stop), stop)
+            AudioEncoder encoder = new(_format, _channels);
+            byte[] encoded = new byte[HeaderBytes + _format.BlockBytes(encoder.ChannelCount)];
+            await SendBlocksAsync(block => SendBlockAsync(socket, encoder, block, encoded, timeout), Task.Delay(Timeout.Infinite, stop), stop)
                 .ConfigureAwait(false);
             return;
         }
@@ -123,13 +134,13 @@ internal sealed class AudioSender
         using Socket owned = udp;
         timeout.CancelAfter(Timeout.InfiniteTimeSpan);
 
-        // One channel halves the traffic. Programs such as WSJT-X play the same on both.
-        PacketBuilder builder = new(token, PacketChannels.Mixed);
+        PacketBuilder builder = new(token, _format, _channels);
         byte[] packet = new byte[AudioPacket.MaximumBytes];
         Task closed = PacketLink.WaitForCloseAsync(socket, timeout.Token);
         await SendBlocksAsync(async block =>
         {
             int length = builder.Build(_sequence++, 0, PacketLink.Microseconds, block.AsSpan(HeaderBytes), packet);
+            Traffic.Add(length + TrafficMeter.UdpOverhead);
             await udp.SendAsync(packet.AsMemory(0, length), SocketFlags.None, timeout.Token).ConfigureAwait(false);
         }, closed, stop).ConfigureAwait(false);
         _state = "Disconnected by the Pi, retrying";
@@ -181,10 +192,13 @@ internal sealed class AudioSender
         }
     }
 
-    private async Task SendBlockAsync(ClientWebSocket socket, byte[] block, CancellationTokenSource timeout)
+    private async Task SendBlockAsync(ClientWebSocket socket, AudioEncoder encoder, byte[] block, byte[] encoded,
+        CancellationTokenSource timeout)
     {
-        BinaryPrimitives.WriteUInt32LittleEndian(block, _sequence++);
+        BinaryPrimitives.WriteUInt32LittleEndian(encoded, _sequence++);
+        encoder.Encode(block.AsSpan(HeaderBytes)).CopyTo(encoded.AsSpan(HeaderBytes));
+        Traffic.Add(encoded.Length + TrafficMeter.TcpOverhead);
         timeout.CancelAfter(_sendLimit);
-        await socket.SendAsync(block, WebSocketMessageType.Binary, true, timeout.Token).ConfigureAwait(false);
+        await socket.SendAsync(encoded, WebSocketMessageType.Binary, true, timeout.Token).ConfigureAwait(false);
     }
 }

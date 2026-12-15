@@ -47,6 +47,8 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Accepted silence for transmit audio too, once receive has proved itself (Martin's request; the Pi uses 0 today)
 - [ ] Choose the accepted silence from the radio's mode: little for FT8 and WSPR, more for CW and voice, where delay matters most
 - [ ] Compare the UDP link with TCP on the shack PC and on the laptop over 5G
+- [x] Narrow audio format for slow links, chosen separately for receive and transmit ([audio.md](audio.md#audio-formats))
+- [ ] Try the narrow format on Windows, with FT8 decoding and over 5G
 - [ ] Consider Opus compression for slow links, checking FT8 and WSPR decoding
 - [x] Self-tuning audio buffers, receive and transmit, with a fixed option
 - [x] Raw Yaesu CAT over the network, with guarded commands, and a COM port bridge in the Windows client ([cat.md](cat.md#raw-yaesu-cat-over-the-network))

@@ -25,6 +25,8 @@ internal sealed class MainForm : Form
     private readonly ComboBox _input = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _channel = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _linkChoice = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _receiveFormat = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _transmitFormat = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _bufferMs = new() { Minimum = 20, Maximum = 500, Increment = 10 };
     private readonly CheckBox _automatic = new() { Text = "Automatic", AutoSize = true, Margin = new Padding(12, 3, 3, 3) };
     private readonly NumericUpDown _silence = new() { Minimum = 0, Maximum = ClientSettings.MaximumSilenceMs, Increment = 100, Width = 80 };
@@ -86,6 +88,7 @@ internal sealed class MainForm : Form
         AddRow(table, "Play through", _output);
         AddRow(table, "Channel", _channel);
         AddRow(table, "Audio link", _linkChoice);
+        AddRow(table, "Receive quality", _receiveFormat);
         FlowLayoutPanel bufferSize = new() { AutoSize = true };
         bufferSize.Controls.AddRange([_bufferMs, _automatic]);
         AddRow(table, "Buffer (ms)", bufferSize);
@@ -97,6 +100,7 @@ internal sealed class MainForm : Form
         AddRow(table, "Counts", _counts);
         AddRow(table, "Pauses", _pauseText);
         AddRow(table, "Send from", _input);
+        AddRow(table, "Send quality", _transmitFormat);
         AddRow(table, "", _send);
         AddRow(table, "Transmit", _transmit);
         AddRow(table, "CAT COM port", _comPort);
@@ -111,6 +115,14 @@ internal sealed class MainForm : Form
         _linkChoice.Width = 340;
         _linkChoice.Items.AddRange(["Original (TCP)", "Enhanced (UDP, repeats each block)"]);
         _linkChoice.SelectedIndex = (int)_settings.Link;
+        foreach (ComboBox format in (ComboBox[])[_receiveFormat, _transmitFormat])
+        {
+            format.Width = 340;
+            format.Items.AddRange(["Full (48 kHz)", "Narrow (12 kHz, for slow links)"]);
+        }
+
+        _receiveFormat.SelectedIndex = (int)_settings.ReceiveFormat;
+        _transmitFormat.SelectedIndex = (int)_settings.TransmitFormat;
         _server.Text = _settings.Server;
         _bufferMs.Value = _settings.BufferMs;
         _automatic.Checked = _settings.AutomaticBuffer;
@@ -130,6 +142,8 @@ internal sealed class MainForm : Form
         _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
         _silence.ValueChanged += (_, _) => ApplySilence();
         _linkChoice.SelectionChangeCommitted += (_, _) => ChangeLink();
+        _receiveFormat.SelectionChangeCommitted += (_, _) => SaveFormats();
+        _transmitFormat.SelectionChangeCommitted += (_, _) => SaveFormats();
         _output.DropDown += (_, _) => LoadOutputs();
         _input.DropDown += (_, _) => LoadInputs();
         _input.SelectionChangeCommitted += (_, _) => SaveInput();
@@ -285,6 +299,14 @@ internal sealed class MainForm : Form
         }
     }
 
+    /// <summary>Each is only possible while its own direction is stopped.</summary>
+    private void SaveFormats()
+    {
+        _settings.ReceiveFormat = (AudioFormat)_receiveFormat.SelectedIndex;
+        _settings.TransmitFormat = (AudioFormat)_transmitFormat.SelectedIndex;
+        _settings.Save();
+    }
+
     private void SaveInput()
     {
         _settings.TransmitInput = _input.SelectedIndex > 0 ? (string)_input.SelectedItem! : "";
@@ -320,7 +342,8 @@ internal sealed class MainForm : Form
             return;
         }
 
-        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value, _automatic.Checked, _settings.Link);
+        AudioSender sender = new(_settings.Server, (int)_bufferMs.Value, _automatic.Checked, _settings.Link,
+            _settings.TransmitFormat);
         WasapiCapture capture = new(device, true, SoundCardMs)
         {
             WaveFormat = new WaveFormat(JitterBuffer.SampleRate, 16, 2),
@@ -342,6 +365,7 @@ internal sealed class MainForm : Form
         CancellationToken token = _stopSending.Token;
         _ = Task.Run(() => sender.RunAsync(token));
         _input.Enabled = false;
+        _transmitFormat.Enabled = false;
     }
 
     private void StopSending()
@@ -354,6 +378,7 @@ internal sealed class MainForm : Form
         _capture = null;
         capture?.Dispose();
         _input.Enabled = true;
+        _transmitFormat.Enabled = true;
         _transmit.Text = "Off";
     }
 
@@ -520,7 +545,11 @@ internal sealed class MainForm : Form
     private void StartAudio(string server)
     {
         _pauses.Reset();
-        _buffer = new JitterBuffer(_settings.BufferMs) { Automatic = _automatic.Checked, AcceptedSilenceMs = (int)_silence.Value };
+        _buffer = new JitterBuffer(_settings.BufferMs, _settings.ReceiveFormat)
+        {
+            Automatic = _automatic.Checked,
+            AcceptedSilenceMs = (int)_silence.Value,
+        };
         _source = new PlaybackSource(_buffer, _pauses) { Channel = (ChannelChoice)_channel.SelectedItem! };
         WasapiOut player = new(FindOutput(_settings.OutputDevice), AudioClientShareMode.Shared, true, SoundCardMs);
         _player = player;
@@ -534,13 +563,14 @@ internal sealed class MainForm : Form
         _server.Enabled = false;
         _output.Enabled = false;
         _linkChoice.Enabled = false;
+        _receiveFormat.Enabled = false;
         _send.Enabled = true;
         _timer.Start();
     }
 
     private void StartReceiver(string server)
     {
-        // UDP carries only the channel being played, to halve the traffic.
+        // Only the channel being played is sent, to halve the traffic.
         PacketChannels channels = (ChannelChoice)_channel.SelectedItem! switch
         {
             ChannelChoice.Left => PacketChannels.Left,
@@ -578,6 +608,7 @@ internal sealed class MainForm : Form
         _server.Enabled = true;
         _output.Enabled = true;
         _linkChoice.Enabled = true;
+        _receiveFormat.Enabled = true;
         _frequency.Text = "--";
         _link.Text = "--";
         _radio.Text = reason;
@@ -605,7 +636,7 @@ internal sealed class MainForm : Form
         if (_source is not null)
         {
             _source.Channel = (ChannelChoice)_channel.SelectedItem!;
-            if (_settings.Link == AudioLink.Udp && _stop is not null)
+            if (_stop is not null)
             {
                 // Ask the Pi for the other channel.
                 _stop.Cancel();
@@ -656,7 +687,8 @@ internal sealed class MainForm : Form
 
         BufferStats stats = _buffer.GetStats();
         TimeSpan elapsed = DateTime.UtcNow - _startedUtc;
-        _link.Text = _receiver.State;
+        _receiver.Traffic.Update();
+        _link.Text = _receiver.State + Describe(_receiver.Traffic);
         _bufferNow.Text = $"{stats.LevelMs:F0} ms, lowest {stats.LowestMs:F0} ms, clock correction {stats.DriftPpm:F0} ppm";
         _counts.Text = $"{stats.Gaps} gaps ({stats.SilenceMs:F0} ms), {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}"
             + (_receiver.Packets is PacketStats packets
@@ -692,6 +724,11 @@ internal sealed class MainForm : Form
         }
     }
 
+    private static string Describe(TrafficMeter traffic)
+    {
+        return traffic.MegabitsPerSecond > 0 ? $", {traffic.MegabitsPerSecond:F2} Mbit/s" : "";
+    }
+
     private void ShowRadio(RadioStatus? radio)
     {
         // Leave the power button's own messages up until it has finished.
@@ -713,10 +750,11 @@ internal sealed class MainForm : Form
         }
 
         double peak = _sender.TakePeak();
+        _sender.Traffic.Update();
         string sound = peak > 0 ? $"cable level {20 * Math.Log10(peak):F0} dB" : "no sound from the cable";
         _transmit.Text = status.Radio?.Meters is TransmitMeters meters
             ? $"TRANSMITTING, {sound}\nPower {meters.Power}, ALC {meters.Alc}, SWR {meters.Swr} (each out of 255)"
-            : $"{_sender.State}, {sound}\nLimit {transmit.MaximumWatts} W and {transmit.MaximumSeconds} s\nLast: {transmit.LastEvent}";
+            : $"{_sender.State}{Describe(_sender.Traffic)}, {sound}\nLimit {transmit.MaximumWatts} W and {transmit.MaximumSeconds} s\nLast: {transmit.LastEvent}";
     }
 
     private sealed record ServerStatus(RadioStatus? Radio, TransmitStatus? Transmit);

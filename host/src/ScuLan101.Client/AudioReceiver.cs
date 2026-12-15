@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Runtime.InteropServices;
 using System.Text;
 using ScuLan101.Protocol;
 
@@ -23,21 +22,23 @@ internal sealed class AudioReceiver
     private readonly JitterBuffer _buffer;
     private readonly PauseLog _pauses;
     private readonly PacketReceiver? _packets;
+    private readonly int _channels;
     private long _lastArrival;
     private long _lastReport;
     private long _gapsReported;
     private volatile string _state = "Connecting";
 
-    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses, AudioLink link = AudioLink.Tcp,
-        PacketChannels channels = PacketChannels.Both)
+    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses, AudioLink link, PacketChannels channels)
     {
-        _address = new Uri($"ws://{server}/audio{(link == AudioLink.Udp ? $"?link=udp&channels={channels}" : "")}");
+        _address = new Uri($"ws://{server}/audio?channels={channels}&format={buffer.Format}{(link == AudioLink.Udp ? "&link=udp" : "")}");
+        _channels = channels == PacketChannels.Both ? 2 : 1;
         _buffer = buffer;
         _pauses = pauses;
         _packets = link == AudioLink.Udp ? new PacketReceiver(buffer) : null;
     }
 
     public string State => _state;
+    public TrafficMeter Traffic { get; } = new();
 
     /// <summary>Null when audio comes over TCP, which never loses packets but waits for them.</summary>
     public PacketStats? Packets => _packets?.GetStats();
@@ -73,9 +74,11 @@ internal sealed class AudioReceiver
     {
         using ClientWebSocket socket = new();
         socket.Options.Proxy = null;
+        socket.Options.AddSubProtocol(AudioFormats.SubProtocol);
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(_silenceLimit);
         await socket.ConnectAsync(_address, timeout.Token).ConfigureAwait(false);
+        PacketLink.CheckVersion(socket);
         _buffer.Restart();
         _lastArrival = 0;
         _lastReport = Stopwatch.GetTimestamp();
@@ -87,6 +90,8 @@ internal sealed class AudioReceiver
         }
 
         byte[] block = new byte[8192];
+        short[] stereo = new short[block.Length];
+        int expected = HeaderBytes + _buffer.Format.BlockBytes(_channels);
         while (true)
         {
             int length = 0;
@@ -108,12 +113,18 @@ internal sealed class AudioReceiver
                 return;
             }
 
-            if (length > HeaderBytes)
+            if (result.MessageType == WebSocketMessageType.Binary)
             {
+                if (length != expected)
+                {
+                    throw new InvalidDataException("Unexpected audio format.");
+                }
+
+                Traffic.Add(length + TrafficMeter.TcpOverhead);
                 _state = "Connected";
                 NoteArrival();
                 _buffer.Write(BinaryPrimitives.ReadUInt32LittleEndian(block),
-                    MemoryMarshal.Cast<byte, short>(block.AsSpan(HeaderBytes, length - HeaderBytes)));
+                    AudioFormats.AsStereo(block.AsSpan(HeaderBytes, length - HeaderBytes), _channels, stereo));
 
                 await ReportWhenDueAsync(socket, timeout.Token).ConfigureAwait(false);
             }
@@ -136,6 +147,7 @@ internal sealed class AudioReceiver
                 int length = await socket.ReceiveAsync(data, SocketFlags.None, link.Token).ConfigureAwait(false);
                 if (TryAdd(packets, data.AsSpan(0, length), token))
                 {
+                    Traffic.Add(length + TrafficMeter.UdpOverhead);
                     timeout.CancelAfter(_silenceLimit);
                     _state = "Connected over UDP";
                     NoteArrival();
@@ -187,8 +199,7 @@ internal sealed class AudioReceiver
             return false;
         }
 
-        packets.Add(packet, PacketLink.Microseconds);
-        return true;
+        return packets.Add(packet, PacketLink.Microseconds);
     }
 
     private void NoteArrival()
@@ -219,6 +230,6 @@ internal sealed class AudioReceiver
     {
         string link = _packets is null ? "TCP" : $"UDP {_packets.GetStats()}";
         return string.Create(CultureInfo.InvariantCulture,
-            $"{link}, buffer {_buffer.TargetMs} ms{(_buffer.Automatic ? $", accepting {_buffer.AcceptedSilenceMs} ms" : "")}, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps} ({stats.SilenceMs:F0} ms), skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, recent: {_pauses.Describe(5)}");
+            $"{link}, {_buffer.Format}, buffer {_buffer.TargetMs} ms{(_buffer.Automatic ? $", accepting {_buffer.AcceptedSilenceMs} ms" : "")}, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps} ({stats.SilenceMs:F0} ms), skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, recent: {_pauses.Describe(5)}");
     }
 }

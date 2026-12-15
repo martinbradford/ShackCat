@@ -221,7 +221,7 @@ function showStatus(s) {
 
   list('audio', [
     ['From the radio', s.audio.running ? `Running, ${s.audio.overruns} interruptions` : 'Stopped', s.audio.running ? 'good' : 'warn'],
-    ['To the radio', a.connected ? `Connected, buffer ${a.bufferMs} ms, ${a.gaps} gaps` : 'No computer is sending'],
+    ['To the radio', a.connected ? `Connected, ${a.format} format, buffer ${a.bufferMs} ms, ${a.gaps} gaps` : 'No computer is sending'],
   ]);
 }
 function showDash() {

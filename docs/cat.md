@@ -52,7 +52,7 @@ There is no login: anyone on the LAN can control the radio. Don't expose the por
 The Windows client can join a COM port to the Pi. It needs a **pair** of linked virtual COM ports from a separate driver: the client holds one, and the radio program opens the other.
 
 1. Install a virtual COM port driver and make a pair, for example COM20 and COM21.
-2. In the client, choose one of them as **CAT COM port**. It works while the client is open, even with the audio stopped.
+2. In the client, choose one of them as **CAT COM port**. It works while the client is open, even with the audio stopped. If the link breaks, the client asks for Auto Information again when it returns, if the program had it on.
 3. In the radio program, choose the radio **FTdx101D** and the other COM port. Any speed works. Set PTT to **CAT**, not RTS or DTR.
 
 ### Which driver

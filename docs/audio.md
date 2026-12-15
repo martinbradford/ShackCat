@@ -72,6 +72,23 @@ With Windows location services and Wi-Fi scanning (`netsh wlan set autoconfig`) 
 
 Disabling **Channel-Load usage for AP Selection** in the adapter's settings, with the other two still off, didn't help: storms came at 18:16:34, 18:22:35 and 18:28:34, still 6 minutes apart, and at other times too. The 61 s without audio from about 18:21:34 was probably the laptop going to sleep (Martin).
 
+## Audio formats
+
+Each direction has its own format, chosen in the client with **Receive quality** and **Send quality**. Both can be changed while that direction is stopped.
+
+| Format | On the network | Sound | TCP | UDP |
+|---|---|---|---|---|
+| **Full** (default) | 48 kHz, 16-bit | Everything the radio's USB sound device gives | 0.84 Mbit/s | 1.6 Mbit/s |
+| **Narrow** | 12 kHz, 16-bit | Flat to 5 kHz, nothing above 6.5 kHz | 0.27 Mbit/s | 0.46 Mbit/s |
+
+- The figures are for one channel in one direction, including IP headers. UDP costs more because every block is sent twice. The client shows the measured figure beside the link's state. Playing **Both** channels doubles it.
+- Sending Full over TCP is still stereo, 1.6 Mbit/s, as before. Narrow, and everything over UDP, sends the average of left and right.
+- Narrow covers voice, CW, and digital modes up to 5 kHz of audio, with the radio's samples kept at 16 bits. Measured on the Pi, from the radio's 48 kHz samples to the client's: no change in level up to 5 kHz, false signals at least 85 dB down, and noise 99 dB below full scale, the same as Full. No digital mode has been decoded through it yet.
+- The filters add 2.7 ms of delay.
+- It costs the Pi about 2% of one processor core for each direction.
+
+The client asks with `format=narrow&channels=left` (or `right`, `both`, `mixed`), and offers the WebSocket subprotocol `sculan101-formats`. If the Pi doesn't accept that, the client stops and says the Pi needs updating. Without it, the Pi ignores `format` and refuses narrow transmit audio, which an older program would play four times too fast. `host/tests/transmit/test_formats.py` checks this, and the pitch and level of what reaches the radio.
+
 ## UDP audio link
 
 The client's **Audio link** box chooses how audio travels, one at a time, in both directions:
@@ -96,13 +113,13 @@ Packet layout, little-endian:
 |---|---|
 | 0 | Version, 1 |
 | 1 | 1 hello, 2 audio |
-| 2 | Channels, 1 or 2 |
+| 2 | Channels, 1 or 2, plus 16 for the narrow format |
 | 3 | Repeat age: how many packets ago the repeated block was first sent, 0 for no repeat |
 | 4-11 | Token |
 | 12-15 | Sequence number |
 | 16-19 | Sender's clock in microseconds, for measuring changes in delay |
-| 20-499 | Audio, 480 bytes of 16-bit samples: 5 ms of one channel, or 2.5 ms of two |
-| 500-979 | The repeated block, if there is one |
+| 20-499 | Audio, 480 bytes of 16-bit samples: 5 ms of one channel, or 2.5 ms of two. Narrow: 120 bytes for 5 ms of one channel, 240 for two |
+| After it | The repeated block, the same size, if there is one |
 
 - A 10 ms block with its repeat would not fit in one network packet, hence 5 ms. A packet is 980 bytes, or 1.6 Mbit/s for one channel.
 - Only the channel being played is sent. Transmit audio is sent as the average of left and right, so a program that plays on one side only comes out at half level.

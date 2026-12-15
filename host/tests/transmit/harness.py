@@ -9,12 +9,14 @@ TOOLS = os.path.join(HERE, '..', '..', '..', 'tools')
 FOLDER = os.environ['TEST_FOLDER']
 SERVER = os.environ['TEST_SERVER']
 DOTNET = os.environ['TEST_DOTNET']
-UDP = os.environ.get('TEST_LINK') == 'udp'
+UDP = 'udp' in os.environ.get('TEST_LINK', '')
+NARROW = 'narrow' in os.environ.get('TEST_LINK', '')
 WEB, RIG, RAW = 18080, 14532, 14534
 BASE = 'http://127.0.0.1:%d' % WEB
 
 tone = b''.join(struct.pack('<hh', v, v) for v in (int(8000 * math.sin(2 * math.pi * i / 48)) for i in range(240)))
 mono = b''.join(tone[4 * i:4 * i + 2] for i in range(240))
+narrow = b''.join(tone[16 * i:16 * i + 2] for i in range(60))
 radio = None
 server = None
 results = []
@@ -132,21 +134,27 @@ class Rig:
 
 
 class Audio:
-    """The Windows client's transmit audio: a steady tone, over TCP or UDP."""
-    def __init__(self, host='127.0.0.1'):
+    """The Windows client's transmit audio: a steady tone, over TCP or UDP, full or narrow."""
+    def __init__(self, host='127.0.0.1', udp=UDP, small=NARROW, modern=None):
+        self.small = small
+        modern = small if modern is None else modern
         self.socket = socket.create_connection((host, WEB))
         self.running = True
         self.sending = True
         self.udp = None
         key = base64.b64encode(os.urandom(16)).decode()
-        self.socket.sendall(('GET /transmit-audio?bufferMs=60' + ('&link=udp' if UDP else '') +
-                             ' HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n'
-                             'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ' + key + '\r\n\r\n').encode())
+        path = '/transmit-audio?bufferMs=60' + ('&link=udp' if udp else '') + ('&format=narrow&channels=mixed' if small else '')
+        lines = ['GET ' + path + ' HTTP/1.1', 'Host: x', 'Connection: Upgrade', 'Upgrade: websocket',
+                 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: ' + key]
+        if modern:
+            lines.append('Sec-WebSocket-Protocol: sculan101-formats')
+        self.socket.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
         reply = self.socket.recv(4096)
         self.code = reply.split()[1].decode()
         if self.code != '101':
             return
-        if UDP:
+        self.accepted = b'sculan101-formats' in reply
+        if udp:
             frame = reply.split(b'\r\n\r\n', 1)[1]
             while len(frame) < 2 or len(frame) < 2 + frame[1]:
                 frame += self.socket.recv(4096)
@@ -173,11 +181,13 @@ class Audio:
     def send_block(self, number):
         if self.udp:
             repeat = number >= 4
-            self.udp.send(struct.pack('<BBBBQII', 1, 2, 1, 4 if repeat else 0, self.token, number,
-                                      int(time.time() * 1e6) & 0xffffffff) + mono + (mono if repeat else b''))
+            sound = narrow if self.small else mono
+            self.udp.send(struct.pack('<BBBBQII', 1, 2, 0x11 if self.small else 1, 4 if repeat else 0, self.token, number,
+                                      int(time.time() * 1e6) & 0xffffffff) + sound + (sound if repeat else b''))
         else:
-            block = struct.pack('<I', number) + tone
-            self.socket.sendall(b'\x82' + bytes([0x80 | 126]) + struct.pack('>H', len(block)) + b'\0\0\0\0' + block)
+            block = struct.pack('<I', number) + (narrow if self.small else tone)
+            length = bytes([0x80 | 126]) + struct.pack('>H', len(block)) if len(block) > 125 else bytes([0x80 | len(block)])
+            self.socket.sendall(b'\x82' + length + b'\0\0\0\0' + block)
 
     def close(self):
         self.running = False

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
+using ScuLan101.Protocol;
 
 namespace ScuLan101.Client;
 
@@ -19,6 +20,15 @@ internal static class PacketLink
 {
     /// <summary>The clock for packet timestamps, which wraps every 71 minutes.</summary>
     public static uint Microseconds => unchecked((uint)(Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1_000_000)));
+
+    /// <summary>An older server would take or send full stereo whatever it was asked for.</summary>
+    public static void CheckVersion(ClientWebSocket control)
+    {
+        if (control.SubProtocol != AudioFormats.SubProtocol)
+        {
+            throw new InvalidDataException("The Pi's software is older than this program: update the Pi.");
+        }
+    }
 
     public static async Task<(Socket Socket, ulong Token)> OpenAsync(ClientWebSocket control, string host, CancellationToken stop)
     {
