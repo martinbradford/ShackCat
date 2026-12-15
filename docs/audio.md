@@ -72,6 +72,8 @@ On 2026-12-14 the laptop's gaps came in storms of 1 to 5 seconds, made of pauses
 
 With Windows location services and Wi-Fi scanning (`netsh wlan set autoconfig`) both off, 10 min 39 s brought 5 gaps and 390 ms of silence, against 21 gaps and 860 ms in 12 minutes before. Storms about 6 minutes 2 seconds apart remained (18:04:45, 18:10:47). The same interval showed with everything on (17:36:38, 17:42:40, 17:48:41, 17:54:43), so something else has a timer. The mesh is unlikely: the Deco's **Mesh Technology** switch, which [controls 802.11k/v](https://community.tp-link.com/us/home/kb/detail/380), the part that asks devices to look for other access points, has long been off for this laptop. That leaves the adapter's driver as the main suspect.
 
+The same timer showed on 2026-12-15: storms at 14:22:42, 14:28:42 and 14:34:45, then one predicted for 14:40:47 came at 14:40:45, with no packets lost over UDP. Others between don't fit the interval.
+
 Disabling **Channel-Load usage for AP Selection** in the adapter's settings, with the other two still off, didn't help: storms came at 18:16:34, 18:22:35 and 18:28:34, still 6 minutes apart, and at other times too. The 61 s without audio from about 18:21:34 was probably the laptop going to sleep (Martin).
 
 ## Audio formats
