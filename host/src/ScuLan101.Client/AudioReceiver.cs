@@ -283,6 +283,6 @@ internal sealed class AudioReceiver
     {
         string link = _packets is null ? "TCP" : $"UDP {_packets.GetStats()}";
         return string.Create(CultureInfo.InvariantCulture,
-            $"{link}, {_buffer.Format}, buffer {_buffer.TargetMs} ms{(_buffer.Automatic ? $", accepting {_buffer.AcceptedSilenceMs} ms" : "")}, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps} ({stats.SilenceMs:F0} ms), skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, longest program pause {_pauses.LongestMs(PauseSource.Program):F0} ms, recent: {_pauses.Describe(5)}");
+            $"{link}, {_buffer.Format}, buffer {_buffer.TargetMs} ms{(_buffer.Automatic ? $", at least {_buffer.SmallestMs}, accepting {_buffer.AcceptedSilenceMs} ms" : "")}, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps} ({stats.SilenceMs:F0} ms), skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, longest program pause {_pauses.LongestMs(PauseSource.Program):F0} ms, recent: {_pauses.Describe(5)}");
     }
 }

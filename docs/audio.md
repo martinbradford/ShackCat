@@ -49,6 +49,7 @@ The client notes three kinds of pause: **network** (no audio arrived), **sound c
 `JitterBuffer.Automatic` remembers how deeply each pause of the last 10 minutes drained the buffer, and picks the smallest size, from 40 to 500 ms, that would have kept the total silence within the accepted amount. 20 ms is added on top. It is on by default, in the client for receive and on the Pi for transmit.
 
 - **Accept** in the client sets the silence allowed in 10 minutes, 500 ms by default. Many short gaps count the same as one long one of that total length. With 0 it covers the longest pause it has seen. The Pi uses 0 for transmit audio.
+- **Minimum** in the client keeps the size from going lower, 40 ms by default. It suits a link that is calm for minutes and then has a storm of pauses, such as the laptop's Wi-Fi: within the accepted silence, the size otherwise comes down between storms. Raising it takes effect at once.
 - There is no separate limit on the length of a single gap: that would tie the buffer to the longest pause again.
 - If a gap shows the buffer is too small, it grows at once. Otherwise it changes by playing at most 0.05% fast or slow, which moves a 1500 Hz tone by less than 1 Hz. Shrinking uses 0.025%, 15 ms a minute, and waits for the first 2 minutes.
 - Pauses over 600 ms count as lost connections and are ignored.
@@ -72,7 +73,7 @@ On 2026-12-14 the laptop's gaps came in storms of 1 to 5 seconds, made of pauses
 
 With Windows location services and Wi-Fi scanning (`netsh wlan set autoconfig`) both off, 10 min 39 s brought 5 gaps and 390 ms of silence, against 21 gaps and 860 ms in 12 minutes before. Storms about 6 minutes 2 seconds apart remained (18:04:45, 18:10:47). The same interval showed with everything on (17:36:38, 17:42:40, 17:48:41, 17:54:43), so something else has a timer. The mesh is unlikely: the Deco's **Mesh Technology** switch, which [controls 802.11k/v](https://community.tp-link.com/us/home/kb/detail/380), the part that asks devices to look for other access points, has long been off for this laptop. That leaves the adapter's driver as the main suspect.
 
-The same timer showed on 2026-12-15: storms at 14:22:42, 14:28:42 and 14:34:45, then one predicted for 14:40:47 came at 14:40:45, with no packets lost over UDP. Others between don't fit the interval.
+The same timer showed on 2026-12-15: storms at 14:22:42, 14:28:42 and 14:34:45, then one predicted for 14:40:47 came at 14:40:45, with no packets lost over UDP. The next came at 14:45:11 and 14:45:45 instead of 14:46:47, and others between don't fit the interval either.
 
 Disabling **Channel-Load usage for AP Selection** in the adapter's settings, with the other two still off, didn't help: storms came at 18:16:34, 18:22:35 and 18:28:34, still 6 minutes apart, and at other times too. The 61 s without audio from about 18:21:34 was probably the laptop going to sleep (Martin).
 

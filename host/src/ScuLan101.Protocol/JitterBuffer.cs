@@ -62,6 +62,7 @@ public sealed class JitterBuffer
     private readonly int[,] _pauses = new int[Periods, (LongestPauseFrames / FramesPerMs) + 1];
     private readonly int[] _allPauses = new int[(LongestPauseFrames / FramesPerMs) + 1];
     private int _acceptedSilenceMs;
+    private int _smallestFrames = SmallestFrames;
     private double _wantedFrames = SmallestFrames;
     private double _pauseDepth;
     private long _settlingFrames;
@@ -139,6 +140,32 @@ public sealed class JitterBuffer
             {
                 _automatic = value;
                 ForgetPauses();
+                ApplySmallest();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The automatic size never goes below this, from 40 to 500 ms. It suits a link that is calm
+    /// for minutes and then has a run of pauses. Raising it above the present size takes effect
+    /// at once, with a short silence while the buffer fills.
+    /// </summary>
+    public int SmallestMs
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _smallestFrames / FramesPerMs;
+            }
+        }
+        set
+        {
+            lock (_lock)
+            {
+                _smallestFrames = Math.Clamp(value * FramesPerMs, SmallestFrames, LargestFrames);
+                ChooseSize();
+                ApplySmallest();
             }
         }
     }
@@ -338,6 +365,20 @@ public sealed class JitterBuffer
         }
     }
 
+    private void ApplySmallest()
+    {
+        if (_automatic && _targetFrames < _smallestFrames)
+        {
+            _targetFrames = _smallestFrames;
+            _smoothedLevel = _targetFrames;
+            _starved = false;
+
+            // Refill to the new level before playing on. This silence isn't counted as a gap.
+            _playing = false;
+            _everPlayed = false;
+        }
+    }
+
     private void TuneSize(int frames)
     {
         _periodFrames += frames;
@@ -427,7 +468,7 @@ public sealed class JitterBuffer
             milliseconds--;
         }
 
-        _wantedFrames = Math.Clamp(((milliseconds + 1) * FramesPerMs) + HeadroomFrames, SmallestFrames, LargestFrames);
+        _wantedFrames = Math.Clamp(((milliseconds + 1) * FramesPerMs) + HeadroomFrames, _smallestFrames, LargestFrames);
     }
 
     /// <summary>Starts again from the present size, with nothing known about the link.</summary>

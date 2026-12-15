@@ -30,6 +30,7 @@ internal sealed class MainForm : Form
     private readonly NumericUpDown _bufferMs = new() { Minimum = 20, Maximum = 500, Increment = 10 };
     private readonly CheckBox _automatic = new() { Text = "Automatic", AutoSize = true, Margin = new Padding(12, 3, 3, 3) };
     private readonly NumericUpDown _silence = new() { Minimum = 0, Maximum = ClientSettings.MaximumSilenceMs, Increment = 100, Width = 80 };
+    private readonly NumericUpDown _smallest = new() { Minimum = 40, Maximum = 500, Increment = 10, Width = 80 };
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
@@ -93,6 +94,9 @@ internal sealed class MainForm : Form
         FlowLayoutPanel bufferSize = new() { AutoSize = true };
         bufferSize.Controls.AddRange([_bufferMs, _automatic]);
         AddRow(table, "Buffer (ms)", bufferSize);
+        FlowLayoutPanel smallest = new() { AutoSize = true };
+        smallest.Controls.AddRange([_smallest, new Label { Text = "ms, which Automatic never goes below", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }]);
+        AddRow(table, "Minimum", smallest);
         FlowLayoutPanel accepted = new() { AutoSize = true };
         accepted.Controls.AddRange([_silence, new Label { Text = "ms lost in 10 minutes, for a smaller buffer", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }]);
         AddRow(table, "Accept", accepted);
@@ -131,7 +135,9 @@ internal sealed class MainForm : Form
         _automatic.Checked = _settings.AutomaticBuffer;
         _bufferMs.Enabled = !_automatic.Checked;
         _silence.Value = _settings.AcceptedSilenceMs;
+        _smallest.Value = _settings.SmallestMs;
         _silence.Enabled = _automatic.Checked;
+        _smallest.Enabled = _automatic.Checked;
         _channel.Items.AddRange([ChannelChoice.Left, ChannelChoice.Right, ChannelChoice.Both]);
         _channel.SelectedIndex = 0;
         LoadOutputs();
@@ -144,6 +150,7 @@ internal sealed class MainForm : Form
         _bufferMs.ValueChanged += (_, _) => ApplyBuffer();
         _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
         _silence.ValueChanged += (_, _) => ApplySilence();
+        _smallest.ValueChanged += (_, _) => ApplySilence();
         _linkChoice.SelectionChangeCommitted += (_, _) => ChangeLink();
         _skipSilence.CheckedChanged += (_, _) => SaveFormats();
         _receiveFormat.SelectionChangeCommitted += (_, _) => SaveFormats();
@@ -523,6 +530,7 @@ internal sealed class MainForm : Form
         _settings.BufferMs = (int)_bufferMs.Value;
         _settings.AutomaticBuffer = _automatic.Checked;
         _settings.AcceptedSilenceMs = (int)_silence.Value;
+        _settings.SmallestMs = (int)_smallest.Value;
         _settings.Save();
         try
         {
@@ -556,6 +564,7 @@ internal sealed class MainForm : Form
         {
             Automatic = _automatic.Checked,
             AcceptedSilenceMs = (int)_silence.Value,
+            SmallestMs = (int)_smallest.Value,
         };
         _source = new PlaybackSource(_buffer, _pauses) { Channel = (ChannelChoice)_channel.SelectedItem! };
         WasapiOut player = new(FindOutput(_settings.OutputDevice), AudioClientShareMode.Shared, true, SoundCardMs);
@@ -627,6 +636,7 @@ internal sealed class MainForm : Form
         _settings.BufferMs = (int)_bufferMs.Value;
         _settings.AutomaticBuffer = _automatic.Checked;
         _settings.AcceptedSilenceMs = (int)_silence.Value;
+        _settings.SmallestMs = (int)_smallest.Value;
         _settings.Save();
     }
 
@@ -667,6 +677,10 @@ internal sealed class MainForm : Form
         if (_buffer is not null)
         {
             _buffer.AcceptedSilenceMs = (int)_silence.Value;
+            if (_buffer.SmallestMs != (int)_smallest.Value)
+            {
+                _buffer.SmallestMs = (int)_smallest.Value;
+            }
         }
     }
 
@@ -674,6 +688,7 @@ internal sealed class MainForm : Form
     {
         _bufferMs.Enabled = !_automatic.Checked;
         _silence.Enabled = _automatic.Checked;
+        _smallest.Enabled = _automatic.Checked;
         if (_buffer is not null)
         {
             _buffer.Automatic = _automatic.Checked;
