@@ -34,7 +34,7 @@ The Pi stops the transmission if:
 
 After a stop, the program must release its request before it can key again. If the radio doesn't confirm the release, the Pi keeps trying.
 
-If the server crashes, the service set up by `tools/install-server.sh` runs `tools/release-transmit.sh` to release the radio. If the Pi itself fails, only the radio can help, so **set the radio's own transmit time-out timer**. Martin has it at 2 minutes.
+If the server crashes, the service set up by `tools/install-server.sh` runs `tools/release-transmit.sh` to release the radio. If the Pi itself fails, only the radio can help, so **set the radio's own transmit time-out timer**. It read 3 minutes on 2026-12-15 (menu item `EX030118`).
 
 The Pi reads the SWR meter but doesn't stop for a high reading.
 

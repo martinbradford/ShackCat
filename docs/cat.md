@@ -1,6 +1,6 @@
 # CAT command stream
 
-Status: frequency, mode, transmit and power control confirmed on the FTdx101D. Raw CAT over the network tested against a simulated radio (2026-12-15).
+Status: frequency, mode, transmit and power control confirmed on the FTdx101D. Raw CAT over the network tested against a simulated radio, and with questions on the real one (2026-12-15).
 
 ## Sources
 
@@ -40,6 +40,8 @@ There are two ways to use it:
 | `AI1` | Refused: unasked-for reports would mix with other programs' answers. Programs must ask instead |
 | `PS0`, `PS1` | Switch the radio off and on, with the same checks as the dashboard |
 | Other settings, while transmitting | Refused if they could change the frequency, mode, antenna or band, or raise the power over the limit |
+
+Asked over the network on the real radio, 2026-12-15 (questions only, nothing was changed): 40 different commands all answered as in the manual, with a median of 16 ms and 95% within 53 ms, including the extra `ID;` that the Pi uses to find the end of each answer. The menu numbers matched too: CAT rate 38400, CAT time-out 10 ms, CAT RTS on, RPTT for data RTS, PC keying off, transmit time-out 3 minutes.
 
 Menu numbers come from the 1912-D manual. Check them against the radio after a firmware update.
 
