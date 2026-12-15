@@ -50,6 +50,7 @@ The client notes three kinds of pause: **network** (no audio arrived), **sound c
 
 - **Accept** in the client sets the silence allowed in 10 minutes, 500 ms by default. Many short gaps count the same as one long one of that total length. With 0 it covers the longest pause it has seen. The Pi uses 0 for transmit audio.
 - **Minimum** in the client keeps the size from going lower, 40 ms by default. It suits a link that is calm for minutes and then has a storm of pauses, such as the laptop's Wi-Fi: within the accepted silence, the size otherwise comes down between storms. Raising it takes effect at once.
+- **Buffer needed** in the client is the smallest buffer that would have avoided every gap since the counts were reset. After a gap it says "at least", because pauses during the refill can't be measured. Stops over 600 ms count as lost connections and are left out. After 30 minutes without a gap it also says if the minimum could come down, keeping 20 ms to spare.
 - There is no separate limit on the length of a single gap: that would tie the buffer to the longest pause again.
 - If a gap shows the buffer is too small, it grows at once. Otherwise it changes by playing at most 0.05% fast or slow, which moves a 1500 Hz tone by less than 1 Hz. Shrinking uses 0.025%, 15 ms a minute, and waits for the first 2 minutes.
 - Pauses over 600 ms count as lost connections and are ignored.

@@ -1,8 +1,12 @@
 namespace ScuLan101.Protocol;
 
-/// <summary>A snapshot of how the buffer is doing. Times are in milliseconds.</summary>
+/// <summary>
+/// A snapshot of how the buffer is doing. Times are in milliseconds. NeededMs is the smallest
+/// buffer that would have avoided every gap since the counts were reset. After a gap it is only
+/// a lower limit, because pauses that come while the buffer refills can't be measured.
+/// </summary>
 public readonly record struct BufferStats(
-    double LevelMs, double LowestMs, long BlocksLost, long Gaps, long Skips, double SilenceMs, double DriftPpm, bool Playing);
+    double LevelMs, double LowestMs, long BlocksLost, long Gaps, long Skips, double SilenceMs, double DriftPpm, bool Playing, double NeededMs);
 
 /// <summary>
 /// Holds a little audio between the network and the sound card, so short pauses in either
@@ -74,6 +78,9 @@ public sealed class JitterBuffer
     private int _period;
     private long _periodFrames;
     private double _starvedFrames;
+    private double _starvedTarget;
+    private double _neededFrames;
+    private double _drainedFrames;
     private bool _starved;
     private double _smoothedLevel;
     private double _lowestLevel = double.MaxValue;
@@ -205,6 +212,7 @@ public sealed class JitterBuffer
             _playing = false;
             _everPlayed = false;
             _starved = false;
+            _drainedFrames = 0;
         }
     }
 
@@ -217,6 +225,8 @@ public sealed class JitterBuffer
             _skips = 0;
             _silentFrames = 0;
             _lowestLevel = double.MaxValue;
+            _neededFrames = 0;
+            _drainedFrames = 0;
         }
     }
 
@@ -226,7 +236,7 @@ public sealed class JitterBuffer
         {
             double lowest = _lowestLevel == double.MaxValue ? 0 : _lowestLevel;
             return new BufferStats(Level / FramesPerMs, lowest / FramesPerMs, _blocksLost, _gaps, _skips,
-                (double)_silentFrames / FramesPerMs, _correction * 1e6, _playing);
+                (double)_silentFrames / FramesPerMs, _correction * 1e6, _playing, _neededFrames / FramesPerMs);
         }
     }
 
@@ -342,6 +352,7 @@ public sealed class JitterBuffer
                     _silentFrames += frames;
                     _starved = true;
                     _starvedFrames = _smoothedLevel;
+                    _starvedTarget = _targetFrames - _smoothedLevel;
                 }
 
                 output.Clear();
@@ -349,6 +360,14 @@ public sealed class JitterBuffer
             }
 
             _lowestLevel = Math.Min(_lowestLevel, spare);
+            // Count a drain only once the level recovers: it may be the start of a lost connection.
+            double needed = _targetFrames - spare + _ahead + 2;
+            if (needed <= _drainedFrames)
+            {
+                NoteNeeded(_drainedFrames);
+            }
+
+            _drainedFrames = needed;
             NotePause(_smoothedLevel - spare);
             _smoothedLevel += (Level - _smoothedLevel) * Math.Min(1.0, frames / SmoothingFrames);
             _correction = Math.Clamp((_smoothedLevel - _targetFrames) * CorrectionPerFrame,
@@ -362,6 +381,15 @@ public sealed class JitterBuffer
                 output[(2 * i) + 1] = Interpolate(whole, fraction, 1);
                 _position += step;
             }
+        }
+    }
+
+    private void NoteNeeded(double frames)
+    {
+        // Longer than this is a lost connection, which no buffer is meant to cover.
+        if (frames <= LongestPauseFrames)
+        {
+            _neededFrames = Math.Max(_neededFrames, frames);
         }
     }
 
@@ -403,6 +431,8 @@ public sealed class JitterBuffer
             if (gapEnded)
             {
                 _starved = false;
+                NoteNeeded(_starvedTarget + _starvedFrames - frames);
+                _drainedFrames = 0;
                 NotePause(_starvedFrames);
                 EndPause();
             }

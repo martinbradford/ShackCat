@@ -44,6 +44,7 @@ internal sealed class MainForm : Form
     private readonly Label _frequency = new() { Text = "--", AutoSize = true };
     private readonly Label _radio = new() { Text = "Stopped", AutoSize = true };
     private readonly Label _link = new() { Text = "--", AutoSize = true };
+    private readonly Label _bufferNeeded = new() { Text = "--", AutoSize = true };
     private readonly Label _bufferNow = new() { Text = "--", AutoSize = true };
     private readonly Label _counts = new() { Text = "--", AutoSize = true };
     private readonly Label _pauseText = new() { Text = "--", AutoSize = true };
@@ -102,6 +103,7 @@ internal sealed class MainForm : Form
         AddRow(table, "Accept", accepted);
         AddRow(table, "Link", _link);
         AddRow(table, "Buffer now", _bufferNow);
+        AddRow(table, "Buffer needed", _bufferNeeded);
         AddRow(table, "Counts", _counts);
         AddRow(table, "Pauses", _pauseText);
         AddRow(table, "Send from", _input);
@@ -695,6 +697,33 @@ internal sealed class MainForm : Form
         }
     }
 
+    /// <summary>Says how small the buffer could have been, and whether the minimum could come down.</summary>
+    private string DescribeNeeded(BufferStats stats, TimeSpan elapsed)
+    {
+        if (stats.NeededMs <= 0)
+        {
+            return "--";
+        }
+
+        if (stats.Gaps > 0)
+        {
+            return $"At least {Math.Ceiling(stats.NeededMs):F0} ms, to avoid every gap";
+        }
+
+        string needed = $"{Math.Ceiling(stats.NeededMs):F0} ms, to avoid every gap";
+
+        // Leave 20 ms to spare, and wait until there has been time for a few storms.
+        int enough = Math.Max((int)_smallest.Minimum, (int)Math.Ceiling((stats.NeededMs + 20) / 10) * 10);
+        if (!_automatic.Checked || (int)_smallest.Value - enough < 20)
+        {
+            return needed;
+        }
+
+        return elapsed < TimeSpan.FromMinutes(30)
+            ? $"{needed} so far"
+            : $"{needed}. Minimum could be {enough}";
+    }
+
     private async Task RefreshDisplayAsync()
     {
         if (_buffer is null || _receiver is null)
@@ -712,6 +741,7 @@ internal sealed class MainForm : Form
         _receiver.Traffic.Update();
         _link.Text = _receiver.State + Describe(_receiver.Traffic);
         _bufferNow.Text = $"{stats.LevelMs:F0} ms, lowest {stats.LowestMs:F0} ms, clock correction {stats.DriftPpm:F0} ppm";
+        _bufferNeeded.Text = DescribeNeeded(stats, elapsed);
         _counts.Text = $"{stats.Gaps} gaps ({stats.SilenceMs:F0} ms), {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}"
             + (_receiver.Packets is PacketStats packets
                 ? $"\nPackets: {packets.Lost} lost of {packets.Received + packets.Lost}, {packets.Repaired} repaired"
