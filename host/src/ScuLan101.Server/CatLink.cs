@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Ports;
+using System.Text;
 
 namespace ScuLan101.Server;
 
@@ -24,12 +25,20 @@ internal sealed class CatLink : BackgroundService
     // FTdx101D receive range.
     private const long MinimumHertz = 30_000;
     private const long MaximumHertz = 75_000_000;
+    private static readonly TimeSpan _answerLimit = TimeSpan.FromMilliseconds(300);
+
+    // For a radio that reports so much that its answer is held up.
+    private static readonly TimeSpan _busyAnswerLimit = TimeSpan.FromSeconds(1);
 
     private readonly ServerSettings _settings;
     private readonly ILogger<CatLink> _logger;
     private volatile RadioStatus _status = RadioStatus.Off;
     private readonly Lock _portLock = new();
     private SerialPort? _port;
+    private readonly List<string> _inbox = [];
+    private bool _listening;
+    private volatile bool _reportsWanted;
+    private bool _reportsOn;
     private int _waiting;
     private double _lastReplyMs;
     private bool _keyed;
@@ -43,11 +52,24 @@ internal sealed class CatLink : BackgroundService
     public RadioStatus Status => _status;
 
     /// <summary>
-    /// Passes on a command from a program and returns the radio's answer with its semicolon,
-    /// or nothing after a setting or when the radio doesn't answer. The caller must have
-    /// checked the command.
+    /// Called with each report that the radio sends by itself, in order. It must return at
+    /// once and mustn't use this object.
     /// </summary>
-    public string Exchange(string command)
+    public Action<string>? Reported { get; set; }
+
+    /// <summary>Whether the radio should report its changes (Auto Information). Takes effect within a poll.</summary>
+    public bool ReportsWanted
+    {
+        get => _reportsWanted;
+        set => _reportsWanted = value;
+    }
+
+    /// <summary>
+    /// Passes on a command from a program, which the caller must have checked, and hands over
+    /// the radio's answer, with its semicolon, in order with the reports. There is none after
+    /// a setting, unless the radio refuses it, or when the radio doesn't answer.
+    /// </summary>
+    public void Exchange(string command, bool asks, Action<string> answer)
     {
         // A flood of these mustn't hold up the transmit checks, which use the same port.
         while (Volatile.Read(ref _waiting) > 0)
@@ -55,31 +77,20 @@ internal sealed class CatLink : BackgroundService
             Thread.Sleep(1);
         }
 
-        string answer = "";
         lock (_portLock)
         {
             if (_port is not SerialPort port || !_status.RadioOn)
             {
-                return "";
+                return;
             }
 
             try
             {
-                // The radio says nothing after a setting, so ask for its ID as well: whatever
-                // comes before that is the answer.
-                port.DiscardInBuffer();
-                port.Write(command == "ID" ? "ID;" : command + ";ID;");
-                string reply;
-                while (!(reply = port.ReadLine()).StartsWith("ID", StringComparison.Ordinal))
-                {
-                    answer += reply + ";";
-                }
-
-                return command == "ID" ? reply + ";" : answer;
+                Talk(port, command, asks, reply => answer(reply + ";"));
             }
             catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException)
             {
-                return answer;
+                // The program gets no answer, as from a radio that is off.
             }
         }
     }
@@ -342,15 +353,17 @@ internal sealed class CatLink : BackgroundService
         {
             RtsEnable = true,
             DtrEnable = true,
-            ReadTimeout = 300,
+            ReadTimeout = 1000,
             WriteTimeout = 300,
-            NewLine = ";",
         };
         port.Open();
+        Thread listener = new(() => Listen(port)) { IsBackground = true, Name = "CAT listener" };
+        listener.Start();
+        _reportsOn = false;
         lock (_portLock)
         {
             // Left keyed by a crash or a lost port: release it before anything else.
-            port.Write("TX0;");
+            port.Write("TX0;AI0;");
             _port = port;
         }
 
@@ -358,8 +371,14 @@ internal sealed class CatLink : BackgroundService
         {
             while (!stop.IsCancellationRequested)
             {
+                if (!listener.IsAlive)
+                {
+                    throw new IOException("the port was lost");
+                }
+
                 // Programs get their turn between these questions.
                 _status = ReadStatus(port);
+                ApplyReports(port);
 
                 stop.WaitHandle.WaitOne(100);
             }
@@ -374,6 +393,10 @@ internal sealed class CatLink : BackgroundService
             lock (_portLock)
             {
                 _port = null;
+                if (_reportsOn)
+                {
+                    port.Write("AI0;");
+                }
             }
         }
     }
@@ -431,19 +454,149 @@ internal sealed class CatLink : BackgroundService
 
     private string QueryRaw(SerialPort port, string command, out double milliseconds)
     {
-        string reply;
-        lock (_portLock)
-        {
-            port.DiscardInBuffer();
-            long start = Stopwatch.GetTimestamp();
-            port.Write(command + ";");
-            reply = port.ReadLine();
-            milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        }
-
+        string reply = "";
+        long start = Stopwatch.GetTimestamp();
+        Talk(port, command, true, answer => reply = answer);
+        milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         return reply.Length > command.Length && reply.StartsWith(command, StringComparison.Ordinal)
             ? reply[command.Length..]
             : throw new FormatException($"Unexpected reply to {command}: {reply}");
+    }
+
+    /// <summary>
+    /// Sends a command and then asks for the radio's ID, which marks the end of the answer.
+    /// The radio answers nothing to a setting, and may send reports of its own at any time.
+    /// The last message that fits the question is its answer, and the others are reports.
+    /// </summary>
+    private void Talk(SerialPort port, string command, bool asks, Action<string> answer)
+    {
+        lock (_portLock)
+        {
+            lock (_inbox)
+            {
+                _inbox.Clear();
+                _listening = true;
+            }
+
+            int end = -1;
+            long start = Stopwatch.GetTimestamp();
+            try
+            {
+                port.Write(command == "ID" ? "ID;" : command + ";ID;");
+                lock (_inbox)
+                {
+                    // Not just the newest message: a report may follow the ID at once.
+                    while ((end = _inbox.FindIndex(message => message.StartsWith("ID", StringComparison.Ordinal))) < 0)
+                    {
+                        if (!Monitor.Wait(_inbox, _answerLimit) || Stopwatch.GetElapsedTime(start) > _busyAnswerLimit)
+                        {
+                            throw new TimeoutException($"No answer to {command}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                // All in one go, so that nothing newer can overtake an older message.
+                lock (_inbox)
+                {
+                    _listening = false;
+                    int last = command == "ID" ? end
+                        : asks && _inbox.Count > 0 ? _inbox.FindLastIndex(end < 0 ? _inbox.Count - 1 : end,
+                            message => message.StartsWith(command, StringComparison.Ordinal))
+                        : -1;
+                    for (int i = 0; i < _inbox.Count; i++)
+                    {
+                        if (i == last || _inbox[i] == "?")
+                        {
+                            answer(_inbox[i]);
+                        }
+                        else if (i != end)
+                        {
+                            Reported?.Invoke(_inbox[i] + ";");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Reads the port all the time, since the radio may report something at any moment.</summary>
+    private void Listen(SerialPort port)
+    {
+        byte[] data = new byte[256];
+        StringBuilder message = new();
+        while (port.IsOpen)
+        {
+            try
+            {
+                int length = port.BaseStream.Read(data, 0, data.Length);
+                if (length == 0)
+                {
+                    return;
+                }
+
+                for (int i = 0; i < length; i++)
+                {
+                    if (data[i] != ';')
+                    {
+                        message.Append((char)data[i]);
+                        continue;
+                    }
+
+                    Deliver(message.ToString());
+                    message.Clear();
+                }
+            }
+            catch (TimeoutException)
+            {
+                // Half a message isn't going to be finished now.
+                message.Clear();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException)
+            {
+                return;
+            }
+        }
+    }
+
+    private void Deliver(string message)
+    {
+        lock (_inbox)
+        {
+            if (_listening)
+            {
+                _inbox.Add(message);
+
+                Monitor.Pulse(_inbox);
+            }
+            else if (message.Length > 2 && !message.StartsWith("ID", StringComparison.Ordinal))
+            {
+                Reported?.Invoke(message + ";");
+            }
+        }
+    }
+
+    /// <summary>Switches the radio's reports on while a program wants them. The radio forgets this when it is switched off.</summary>
+    private void ApplyReports(SerialPort port)
+    {
+        if (!_status.RadioOn)
+        {
+            _reportsOn = false;
+        }
+        else if (_reportsOn != _reportsWanted)
+        {
+            bool wanted = _reportsWanted;
+            try
+            {
+                Talk(port, wanted ? "AI1" : "AI0", false, _ => { });
+                _reportsOn = wanted;
+            }
+            catch (TimeoutException)
+            {
+                // Tried again after the next poll.
+            }
+        }
     }
 
     private static string ModeName(string code)

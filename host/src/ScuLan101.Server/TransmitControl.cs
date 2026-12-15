@@ -270,14 +270,20 @@ internal sealed class TransmitControl : BackgroundService
     }
 
     /// <summary>
-    /// Does something that mustn't happen during a transmission. Returns null, without doing
+    /// Does something that mustn't happen during a transmission. Returns false, without doing
     /// it, while the radio is keyed from here, and nothing can key it meanwhile.
     /// </summary>
-    public string? WhileIdle(Func<string> action)
+    public bool TryWhileIdle(Action action)
     {
         lock (_lock)
         {
-            return _keyed || _mustUnkey ? null : action();
+            if (_keyed || _mustUnkey)
+            {
+                return false;
+            }
+
+            action();
+            return true;
         }
     }
 

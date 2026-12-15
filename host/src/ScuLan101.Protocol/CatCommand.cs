@@ -21,7 +21,8 @@ public enum CatAction
     SwitchOn,
     SwitchOff,
 
-    /// <summary>The radio's unasked-for reports stay off, because several programs share its one port.</summary>
+    /// <summary>Whether this program gets the radio's reports of its own changes. The Pi keeps this for each program.</summary>
+    AutomaticReportsOn,
     AutomaticReportsOff,
     ReadAutomaticReports,
 }
@@ -85,7 +86,7 @@ public static class CatCommand
         return name switch
         {
             "TX" => asks ? CatAction.ReadTransmit : value == "0" ? CatAction.Unkey : value == "1" ? CatAction.Key : CatAction.Refuse,
-            "AI" => asks ? CatAction.ReadAutomaticReports : value == "0" ? CatAction.AutomaticReportsOff : CatAction.Refuse,
+            "AI" => asks ? CatAction.ReadAutomaticReports : value == "1" ? CatAction.AutomaticReportsOn : value == "0" ? CatAction.AutomaticReportsOff : CatAction.Refuse,
             "PS" => asks ? CatAction.Read : value == "1" ? CatAction.SwitchOn : value == "0" ? CatAction.SwitchOff : CatAction.Refuse,
 
             // MOX and VOX transmit, and so does starting the antenna tuner.

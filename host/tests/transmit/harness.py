@@ -1,7 +1,7 @@
 """Starts a separate server against the simulated radio, and plays the parts of the audio
 client and of the CAT program. Run the tests with run.sh, which sets TEST_FOLDER and TEST_SERVER.
 """
-import base64, json, math, os, signal, socket, struct, subprocess, threading, time
+import atexit, base64, json, math, os, signal, socket, struct, subprocess, threading, time
 import urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +18,13 @@ mono = b''.join(tone[4 * i:4 * i + 2] for i in range(240))
 radio = None
 server = None
 results = []
+
+
+@atexit.register
+def leave_nothing_running():
+    for process in (server, radio):
+        if process and process.poll() is None:
+            process.kill()
 
 
 def start_radio():

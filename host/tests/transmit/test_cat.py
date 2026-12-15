@@ -1,4 +1,5 @@
 """Raw Yaesu CAT: answers go to the program that asked, and nothing gets round the transmit rules."""
+import re
 from harness import *
 
 
@@ -15,6 +16,19 @@ class RawCat:
         while not reply.endswith(b'ID0681;'):
             reply += self.socket.recv(4096)
         return reply[:-7].decode()
+
+    def hear(self, seconds=.5):
+        """Everything that arrives without asking."""
+        heard = b''
+        until = time.time() + seconds
+        while time.time() < until:
+            self.socket.settimeout(max(.01, until - time.time()))
+            try:
+                heard += self.socket.recv(65536)
+            except TimeoutError:
+                break
+        self.socket.settimeout(5)
+        return heard.decode()
 
     def close(self):
         self.socket.close()
@@ -52,7 +66,7 @@ check('unknown command: refused as the radio does', cat.ask('ZZ1;') == '?;')
 check('the radio itself refuses: passed on', cat.ask('EX010101;') == '?;')
 check('menu item', cat.ask('EX030111;') == 'EX0301113;')
 
-dangerous = ['MX1', 'VX1', 'AC002', 'AC012', 'KY1', 'KY6', 'EN01', 'PB01', 'PB011', 'TX2', 'TX11', 'AI1', 'mx1', ' MX1', '\r\nMX1',
+dangerous = ['MX1', 'VX1', 'AC002', 'AC012', 'KY1', 'KY6', 'EN01', 'PB01', 'PB011', 'TX2', 'TX11', 'AI2', 'mx1', ' MX1', '\r\nMX1',
              'EX0301110', 'EX0301130', 'EX03011800', 'EX0101141', 'EX0201152', 'EX050303', 'EX0503031', 'EX050206', 'EX050207',
              'M', '', 'FA01407\x004000', 'KM1' + 'X' * 100]
 answers = []
@@ -83,7 +97,55 @@ for x in threads:
 check('three programs at once: every answer to the right one', not mixed, '%d wrong, %.0f ms each' % (len(mixed), (time.time() - t) * 1000 / 150))
 check('the status kept working', status()['radio']['radioOn'])
 
-# Transmitting
+# Auto Information
+def radio_ai():
+    with open(FOLDER + '/commands.log') as f:
+        return [c for c in f.read().splitlines() if c in ('AI0', 'AI1')][-1]
+
+
+control('AG0=070')
+check('no reports unless asked for', cat.hear() == '' and other.hear() == '' and radio_ai() == 'AI0')
+check('asks for reports', cat.ask('AI1;') == '' and cat.ask('AI;') == 'AI1;' and other.ask('AI;') == 'AI0;')
+time.sleep(.3)
+control('AG0=071')
+control('FA=014076000')
+x = cat.hear()
+check('reports changes made at the radio', x == 'AG0071;FA014076000;', x)
+check('only to the program that asked', other.hear(.2) == '')
+other.ask('AG0072;')
+x = cat.hear()
+check('reports changes made by another program', x == 'AG0072;' and other.hear(.2) == '', x)
+rig.ask('F 14074000')
+x = cat.hear()
+check('and by Hamlib', x == 'FA014074000;', x)
+other.ask('AI1;')
+control('spin 400')
+x, y = cat.hear(3), other.hear(.5)
+wanted = ''.join('FB%09d;' % (7000000 + i) for i in range(400))
+check('fast tuning: every report, in order, to both', x == wanted and y == wanted, (len(x), len(y)))
+mixed.clear()
+threads = [threading.Thread(target=control, args=('spin 600',)), threading.Thread(target=hammer, args=(RawCat(), 'AG0;', 'AG0072;'))]
+for x in threads:
+    x.start()
+wrong = sum(rig.ask('f') != '14074000' for _ in range(40))
+for x in threads:
+    x.join()
+x = re.findall(r'[^;]+;', cat.hear(5))
+check('answers stay right during fast tuning', not mixed and not wrong, (mixed[:3], wrong))
+check('and the last report is the newest', x[-1] == 'FB007000599;' and len(x) == 600 and status()['radio']['vfoB'] == 7000599, (len(x), x[-1]))
+other.hear(.5)
+other.ask('AI0;')
+control('AG0=060')
+check('each program switches its own off', other.hear() == '' and cat.hear(.2) == 'AG0060;')
+cat.close()
+time.sleep(.5)
+check('the radio stops when nobody wants them', radio_ai() == 'AI0')
+cat = RawCat()
+watcher = RawCat()  # keeps the radio reporting during everything below
+watcher.ask('AI1;')
+control('FB=006999300')
+
+# Transmitting, with reports on
 check('no audio: keying refused', cat.ask('TX1;') == '?;' and not transmitting(), last_event())
 cat.ask('TX0;')
 audio = Audio()
@@ -102,6 +164,9 @@ check('volume may change', cat.ask('AG0050;') == '' and cat.ask('AG0;') == 'AG00
 flood = RawCat()
 flood.socket.sendall(b'FB;' * 3000)
 time.sleep(.3)
+late = RawCat()
+check('a flood from another program: others can still connect', late.ask('FA;') == 'FA014074000;')
+late.close()
 t = time.time()
 post('/transmit/stop')
 time.sleep(.3)
@@ -125,6 +190,9 @@ cat.close()
 time.sleep(.5)
 check('program disconnects: stops', stopped_within(t, .3), edges(t))
 cat = RawCat()
+
+x = re.findall(r'TX.;', watcher.hear(.3))
+check('reports transmitting too', x == ['TX1;', 'TX0;'] * 3, x)
 
 # Split, with the sub band in another mode
 control('FT=1')
@@ -154,6 +222,11 @@ cat.socket.sendall(b'PS1;')
 time.sleep(1.3)
 cat.socket.sendall(b'PS1;')
 check('switches on with the manual\'s double command', wait_for_power(True) and cat.ask('FA;') == 'FA014074000;')
+time.sleep(.5)
+watcher.hear(.1)
+control('AG0=033')
+x = watcher.hear()
+check('reports start again after the radio was off', x == 'AG0033;', x)
 
 # A browser that was tricked into posting here
 web = socket.create_connection(('127.0.0.1', RAW))

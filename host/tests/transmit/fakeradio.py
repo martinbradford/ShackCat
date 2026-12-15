@@ -26,6 +26,7 @@ state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '
 LONG_NAMES = ('MD0', 'MD1', 'SM0', 'RM4', 'RM5', 'RM6', 'AG0', 'AN0', 'SH0', 'NA0', 'EX030111', 'KM1')
 mode = 'ok'
 previous = 0
+spin = iter(())
 pending = b''
 command_file = open(folder + '/commands.log', 'w', buffering=1)  # every command, for checking what got through
 log_file = open(folder + '/radio.log', 'w', buffering=1)
@@ -33,6 +34,12 @@ log_file = open(folder + '/radio.log', 'w', buffering=1)
 
 def log(text):
     log_file.write('%.3f %s\n' % (time.time(), text))
+
+
+def report(name):
+    """Auto Information: the radio tells of each change by itself."""
+    if state['AI'] == '1' and mode == 'ok':
+        os.write(master, (name + state[name] + ';').encode())
 
 
 def handle(command):
@@ -53,6 +60,7 @@ def handle(command):
         if command == 'PS0' and mode != 'noff':
             log('PS0, TX ' + state['TX'])
             mode = 'off'
+            state['AI'] = '0'
             previous = 0
         return
     name = next((n for n in LONG_NAMES if command.startswith(n)), command[:2])
@@ -75,7 +83,10 @@ def handle(command):
             return
         if state['TX'] != value:
             log('TX ' + value + ' power ' + state['PC'])
+    changed = state.get(name) != value
     state[name] = value
+    if changed and name != 'AI':
+        report(name)
 
 
 while True:
@@ -85,13 +96,21 @@ while True:
         if '=' in order:
             key, setting = order.split('=')
             state[key] = setting
+            report(key)
         else:
-            mode = order
+            if order.startswith('spin '):  # the dial, turned quickly
+                spin = iter(range(int(order[5:])))
+            else:
+                mode = order
         log('CTL ' + order)
         os.remove(folder + '/ctl')
     except OSError:
         pass
-    if not select.select([master], [], [], .01)[0]:
+    step = next(spin, None)
+    if step is not None:
+        state['FB'] = '%09d' % (7000000 + step)
+        report('FB')
+    if not select.select([master], [], [], .01 if step is None else .002)[0]:
         continue
     try:
         pending += os.read(master, 256)

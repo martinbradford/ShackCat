@@ -50,6 +50,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Consider Opus compression for slow links, checking FT8 and WSPR decoding
 - [x] Self-tuning audio buffers, receive and transmit, with a fixed option
 - [x] Raw Yaesu CAT over the network, with guarded commands, and a COM port bridge in the Windows client ([cat.md](cat.md#raw-yaesu-cat-over-the-network))
+- [x] Auto Information over raw CAT, for each program that asks for it
 - [ ] Choose and try a virtual COM port driver on Windows
 - [ ] Morse keying over the network (`KY`), which needs its own transmit checks because it has no audio
 - [x] Bi-directional audio over USB audio

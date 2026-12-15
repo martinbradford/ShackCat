@@ -61,7 +61,9 @@ internal sealed class RigctlServer : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             TcpClient client = await listener.AcceptTcpClientAsync(stoppingToken);
-            _ = ServeAsync(client, stoppingToken);
+
+            // On another thread: a program that sends without a pause would hold up this one.
+            _ = Task.Run(() => ServeAsync(client, stoppingToken), CancellationToken.None);
         }
     }
 

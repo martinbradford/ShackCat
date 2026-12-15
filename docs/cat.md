@@ -37,7 +37,7 @@ There are two ways to use it:
 | `EX` for RPTT select and PC keying | Refused: they could let a serial line key the radio |
 | `EX` for the transmit time-out timer | Refused: it's the last protection if the Pi fails |
 | `EX05...` | Refused, even to read: resets, SD card format and firmware update |
-| `AI1` | Refused: unasked-for reports would mix with other programs' answers. Programs must ask instead |
+| `AI1`, `AI0` | Auto Information on or off for this program only. With it on, the program gets every change the radio reports, whoever made it, in order. Programs that don't ask never see reports. The Pi switches the radio's own setting on while any program wants it, and on again after the radio has been off |
 | `PS0`, `PS1` | Switch the radio off and on, with the same checks as the dashboard |
 | Other settings, while transmitting | Refused if they could change the frequency, mode, antenna or band, or raise the power over the limit |
 
