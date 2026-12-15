@@ -13,7 +13,7 @@ internal enum ChannelChoice
 }
 
 /// <summary>Feeds the sound card from the buffer, on the sound card's own thread.</summary>
-internal sealed partial class PlaybackSource : IWaveProvider
+internal sealed class PlaybackSource : IWaveProvider
 {
     private readonly JitterBuffer _buffer;
     private readonly PauseLog _pauses;
@@ -34,9 +34,7 @@ internal sealed partial class PlaybackSource : IWaveProvider
     {
         if (!_threadRaised)
         {
-            // Ask Windows to schedule this thread as professional audio, ahead of ordinary programs.
-            uint taskIndex = 0;
-            _ = AvSetMmThreadCharacteristics("Pro Audio", ref taskIndex);
+            AudioPriority.RaiseThread();
             _threadRaised = true;
         }
 
@@ -62,7 +60,4 @@ internal sealed partial class PlaybackSource : IWaveProvider
 
         return count;
     }
-
-    [LibraryImport("avrt.dll", EntryPoint = "AvSetMmThreadCharacteristicsW", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial nint AvSetMmThreadCharacteristics(string taskName, ref uint taskIndex);
 }

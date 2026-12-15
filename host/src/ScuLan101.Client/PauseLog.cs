@@ -6,11 +6,15 @@ internal enum PauseSource
 {
     Network,
     SoundCard,
+
+    /// <summary>This program wasn't given the processor when it asked for it.</summary>
+    Program,
 }
 
 /// <summary>
 /// Remembers long waits for audio from the network, and long waits between the sound
-/// card's requests, with the time of each. Shows which side is causing gaps.
+/// card's requests, with the time of each. Shows which side is causing gaps. If the program
+/// itself was held up at the same moment, the network isn't to blame.
 /// </summary>
 internal sealed class PauseLog
 {
@@ -19,7 +23,7 @@ internal sealed class PauseLog
 
     private readonly Lock _lock = new();
     private readonly Queue<(DateTime At, PauseSource Source, double Ms)> _recent = new();
-    private readonly double[] _longestMs = new double[2];
+    private readonly double[] _longestMs = new double[3];
 
     public void Add(PauseSource source, TimeSpan length)
     {
@@ -55,6 +59,16 @@ internal sealed class PauseLog
         }
     }
 
+    private static string NameOf(PauseSource source)
+    {
+        return source switch
+        {
+            PauseSource.Network => "network",
+            PauseSource.SoundCard => "sound card",
+            _ => "this program",
+        };
+    }
+
     /// <summary>The latest pauses, oldest first, such as "14:23:05 network 146 ms".</summary>
     public string Describe(int count)
     {
@@ -63,7 +77,7 @@ internal sealed class PauseLog
             return _recent.Count == 0
                 ? "none"
                 : string.Join("; ", _recent.TakeLast(count).Select(pause => string.Create(CultureInfo.InvariantCulture,
-                    $"{pause.At:HH:mm:ss} {(pause.Source == PauseSource.Network ? "network" : "sound card")} {pause.Ms:F0} ms")));
+                    $"{pause.At:HH:mm:ss} {NameOf(pause.Source)} {pause.Ms:F0} ms")));
         }
     }
 }

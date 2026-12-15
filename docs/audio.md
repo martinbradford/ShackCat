@@ -42,6 +42,8 @@ Further tests on the laptop, 2026-12-13:
 
 The client records every pause over 40 ms, from the network or the sound card, shows the latest, and reports to the Pi's log at each gap and once a minute.
 
+The client notes three kinds of pause: **network** (no audio arrived), **sound card** (it didn't ask for audio), and **this program** (a raised thread that should run every 10 ms was held up). A network pause with a program pause at the same time means that the PC was too busy. One without it means that the audio really did arrive late. Incoming UDP audio has its own thread at Windows' "Pro Audio" priority, the program runs at High priority, and it opts out of Windows' power throttling.
+
 ## Automatic buffer size
 
 `JitterBuffer.Automatic` remembers how deeply each pause of the last 10 minutes drained the buffer, and picks the smallest size, from 40 to 500 ms, that would have kept the total silence within the accepted amount. 20 ms is added on top. It is on by default, in the client for receive and on the Pi for transmit.

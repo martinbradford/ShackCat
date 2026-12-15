@@ -16,24 +16,30 @@ internal sealed class AudioReceiver
 
     private static readonly TimeSpan _reportInterval = TimeSpan.FromMinutes(1);
 
+    // How often a raised thread checks that it still gets the processor on time.
+    private static readonly TimeSpan _watchInterval = TimeSpan.FromMilliseconds(10);
+
     private static readonly TimeSpan _helloInterval = TimeSpan.FromSeconds(1);
 
     private readonly Uri _address;
     private readonly JitterBuffer _buffer;
     private readonly PauseLog _pauses;
     private readonly PacketReceiver? _packets;
+    private readonly Action? _raiseThread;
     private readonly int _channels;
     private long _lastArrival;
     private long _lastReport;
     private long _gapsReported;
     private volatile string _state = "Connecting";
 
-    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses, AudioLink link, PacketChannels channels)
+    public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses, AudioLink link, PacketChannels channels,
+        Action? raiseThread = null)
     {
         _address = new Uri($"ws://{server}/audio?channels={channels}&format={buffer.Format}{(link == AudioLink.Udp ? "&link=udp" : "")}");
         _channels = channels == PacketChannels.Both ? 2 : 1;
         _buffer = buffer;
         _pauses = pauses;
+        _raiseThread = raiseThread;
         _packets = link == AudioLink.Udp ? new PacketReceiver(buffer) : null;
     }
 
@@ -50,6 +56,7 @@ internal sealed class AudioReceiver
 
     public async Task RunAsync(CancellationToken stop)
     {
+        Task watching = StartThread(() => WatchProgram(stop));
         while (!stop.IsCancellationRequested)
         {
             try
@@ -67,6 +74,7 @@ internal sealed class AudioReceiver
             await Task.Delay(1000, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
+        await watching.ConfigureAwait(false);
         _state = "Stopped";
     }
 
@@ -138,31 +146,77 @@ internal sealed class AudioReceiver
         packets.Restart();
         Task closed = EndWhenClosedAsync(control, link);
         Task hellos = SendHellosAsync(socket, token, link.Token);
-        byte[] data = new byte[2048];
         try
         {
-            while (true)
-            {
-                int length = await socket.ReceiveAsync(data, SocketFlags.None, link.Token).ConfigureAwait(false);
-                if (TryAdd(packets, data.AsSpan(0, length), token))
-                {
-                    Traffic.Add(length + TrafficMeter.UdpOverhead);
-                    timeout.CancelAfter(_silenceLimit);
-                    _state = "Connected over UDP";
-                    NoteArrival();
-                    await ReportWhenDueAsync(control, link.Token).ConfigureAwait(false);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (!timeout.IsCancellationRequested)
-        {
-            // The Pi closed the link.
+            await StartThread(() => ReceivePackets(socket, control, packets, token, timeout, link.Token)).ConfigureAwait(false);
+
+            // Otherwise the Pi closed the link.
+            timeout.Token.ThrowIfCancellationRequested();
         }
         finally
         {
             await link.CancelAsync().ConfigureAwait(false);
             await Task.WhenAll(closed, hellos).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Has a thread to itself, so that nothing else in this program, and little else on this PC,
+    /// comes before it.
+    /// </summary>
+    private void ReceivePackets(Socket socket, ClientWebSocket control, PacketReceiver packets, ulong token,
+        CancellationTokenSource timeout, CancellationToken stop)
+    {
+        byte[] data = new byte[2048];
+        Task reporting = Task.CompletedTask;
+        socket.ReceiveTimeout = 200;
+        while (!stop.IsCancellationRequested)
+        {
+            int length;
+            try
+            {
+                length = socket.Receive(data);
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.TimedOut or SocketError.WouldBlock)
+            {
+                continue;
+            }
+
+            if (TryAdd(packets, data.AsSpan(0, length), token))
+            {
+                Traffic.Add(length + TrafficMeter.UdpOverhead);
+                timeout.CancelAfter(_silenceLimit);
+                _state = "Connected over UDP";
+                NoteArrival();
+                if (reporting.IsCompleted)
+                {
+                    // If it fails, so will the wait for the TCP connection to close.
+                    reporting = ReportWhenDueAsync(control, stop).ContinueWith(task => task.Exception, CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                }
+            }
+        }
+    }
+
+    /// <summary>Notes each time that this PC was too busy to run even a raised thread.</summary>
+    private void WatchProgram(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            long start = Stopwatch.GetTimestamp();
+            Thread.Sleep(_watchInterval);
+            _pauses.Add(PauseSource.Program, Stopwatch.GetElapsedTime(start) - _watchInterval);
+        }
+    }
+
+    private Task StartThread(Action work)
+    {
+        return Task.Factory.StartNew(() =>
+        {
+            Thread.CurrentThread.Priority = ThreadPriority.Highest;
+            _raiseThread?.Invoke();
+            work();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     private static async Task EndWhenClosedAsync(ClientWebSocket control, CancellationTokenSource link)
@@ -229,6 +283,6 @@ internal sealed class AudioReceiver
     {
         string link = _packets is null ? "TCP" : $"UDP {_packets.GetStats()}";
         return string.Create(CultureInfo.InvariantCulture,
-            $"{link}, {_buffer.Format}, buffer {_buffer.TargetMs} ms{(_buffer.Automatic ? $", accepting {_buffer.AcceptedSilenceMs} ms" : "")}, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps} ({stats.SilenceMs:F0} ms), skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, recent: {_pauses.Describe(5)}");
+            $"{link}, {_buffer.Format}, buffer {_buffer.TargetMs} ms{(_buffer.Automatic ? $", accepting {_buffer.AcceptedSilenceMs} ms" : "")}, now {stats.LevelMs:F0}, lowest {stats.LowestMs:F0}, gaps {stats.Gaps} ({stats.SilenceMs:F0} ms), skips {stats.Skips}, lost {stats.BlocksLost}, longest network pause {_pauses.LongestMs(PauseSource.Network):F0} ms, longest sound card pause {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, longest program pause {_pauses.LongestMs(PauseSource.Program):F0} ms, recent: {_pauses.Describe(5)}");
     }
 }

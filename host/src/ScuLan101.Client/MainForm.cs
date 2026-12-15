@@ -585,7 +585,7 @@ internal sealed class MainForm : Form
             _ => PacketChannels.Both,
         };
         _stop = new CancellationTokenSource();
-        AudioReceiver receiver = new(server, _buffer!, _pauses, _settings.Link, channels);
+        AudioReceiver receiver = new(server, _buffer!, _pauses, _settings.Link, channels, AudioPriority.RaiseThread);
         _receiver = receiver;
         CancellationToken token = _stop.Token;
         _ = Task.Run(() => receiver.RunAsync(token));
@@ -701,7 +701,7 @@ internal sealed class MainForm : Form
             + (_receiver.Packets is PacketStats packets
                 ? $"\nPackets: {packets.Lost} lost of {packets.Received + packets.Lost}, {packets.Repaired} repaired"
                 : "");
-        _pauseText.Text = $"Longest: network {_pauses.LongestMs(PauseSource.Network):F0} ms, sound card {_pauses.LongestMs(PauseSource.SoundCard):F0} ms\n"
+        _pauseText.Text = $"Longest: network {_pauses.LongestMs(PauseSource.Network):F0} ms, sound card {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, this program {_pauses.LongestMs(PauseSource.Program):F0} ms\n"
             + _pauses.Describe(4).Replace("; ", "\n", StringComparison.Ordinal);
         if (_askingStatus)
         {
