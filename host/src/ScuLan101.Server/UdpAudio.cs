@@ -111,6 +111,7 @@ internal sealed class UdpAudio : BackgroundService
         private readonly PacketHandler? _received;
         private long _heardAt = Stopwatch.GetTimestamp();
         private volatile IPEndPoint? _address;
+        private volatile int _repeatMs = AudioPacket.ShortestRepeatMs;
 
         public Link(UdpAudio owner, ulong token, IPAddress client, PacketHandler? received)
         {
@@ -124,6 +125,9 @@ internal sealed class UdpAudio : BackgroundService
         public IPAddress Client { get; }
         public int Port => _owner._port;
 
+        /// <summary>How far behind the client wants each block's repeat. It can change at any time.</summary>
+        public int RepeatMs => _repeatMs;
+
         /// <summary>How long since the client was last heard from, or since the link was opened.</summary>
         public TimeSpan Silence => Stopwatch.GetElapsedTime(Volatile.Read(ref _heardAt));
 
@@ -136,6 +140,11 @@ internal sealed class UdpAudio : BackgroundService
             if (!from.Equals(_address))
             {
                 _address = from;
+            }
+
+            if (packet.WantedRepeatMs > 0)
+            {
+                _repeatMs = packet.WantedRepeatMs;
             }
 
             if (packet.Kind is PacketKind.Audio or PacketKind.Silence)

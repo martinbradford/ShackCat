@@ -157,6 +157,7 @@ internal static class Program
                 return;
             }
 
+            builder.RepeatMs = link.RepeatMs;
             for (int part = 0; part < builder.PacketsPerBlock; part++)
             {
                 int length = builder.Build(BinaryPrimitives.ReadUInt32LittleEndian(block), part, UdpAudio.Microseconds,

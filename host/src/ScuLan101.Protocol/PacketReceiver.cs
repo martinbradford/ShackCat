@@ -2,15 +2,16 @@ namespace ScuLan101.Protocol;
 
 /// <summary>
 /// How a UDP link is doing. <paramref name="Lost"/> packets never arrived. Most are
-/// <paramref name="Repaired"/> from the repeat in the next packet, so nothing is heard:
+/// <paramref name="Repaired"/> from the repeat in a later packet, so nothing is heard:
 /// the buffer's own count of lost blocks says what was missing from the sound.
+/// <paramref name="RepeatMs"/> is how far behind the repeats are, or 0 before the first.
 /// </summary>
-public readonly record struct PacketStats(long Received, long Lost, long Repaired, double LongestDelayMs)
+public readonly record struct PacketStats(long Received, long Lost, long Repaired, double LongestDelayMs, int RepeatMs)
 {
     public override string ToString()
     {
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"packets {Received}, lost {Lost}, repaired {Repaired}, longest delay {LongestDelayMs:F0} ms");
+            $"packets {Received}, lost {Lost}, repaired {Repaired}, repeats {RepeatMs} ms behind, longest delay {LongestDelayMs:F0} ms");
     }
 }
 
@@ -31,6 +32,7 @@ public sealed class PacketReceiver
     private long _expected;
     private long _received;
     private long _repaired;
+    private int _repeatMs;
     private uint _quickest;
     private uint _quickestNext;
     private uint _delayPeriodFrom;
@@ -48,7 +50,7 @@ public sealed class PacketReceiver
         lock (_lock)
         {
             // A duplicated packet can hide a lost one. That is rare, and never made negative.
-            return new PacketStats(_received, Math.Max(0, _expected - _received), _repaired, _longestDelayMs);
+            return new PacketStats(_received, Math.Max(0, _expected - _received), _repaired, _longestDelayMs, _repeatMs);
         }
     }
 
@@ -118,6 +120,8 @@ public sealed class PacketReceiver
 
             if (packet.RepeatAge > 0)
             {
+                int perBlock = packet.Format == AudioFormat.Full ? packet.Channels : 1;
+                _repeatMs = packet.RepeatAge * AudioPacket.BlockMs / perBlock;
                 uint repeated = unchecked(packet.Sequence - (uint)packet.RepeatAge);
                 if (Offer(repeated, packet.Repeat, unchecked((int)(repeated - _highest)) > 0))
                 {

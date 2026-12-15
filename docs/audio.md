@@ -112,7 +112,7 @@ Over TCP, such a message is the sequence number and one byte, the number of sile
 The client's **Audio link** box chooses how audio travels, one at a time, in both directions:
 
 - **Original (TCP)**: nothing is ever lost, but one lost packet holds up everything behind it. This is the default.
-- **Enhanced (UDP)**: packets are never held up, and each one repeats the block from 20 ms before, so a lost packet is replaced from a later one. CAT, status and the radio's power button stay on TCP.
+- **Enhanced (UDP)**: packets are never held up, and each one repeats an earlier block, so a lost packet is replaced from a later one. CAT, status and the radio's power button stay on TCP.
 
 The buffer tunes itself the same way on both. Changing the link while **Automatic** is ticked starts the buffer again from 100 ms.
 
@@ -120,7 +120,7 @@ How a UDP link is set up:
 
 1. The client opens the usual WebSocket with `link=udp` added: `/audio?link=udp&channels=left` (or `right`, `both`, `mixed`), or `/transmit-audio?...&link=udp`.
 2. The Pi answers with the text `udp <port> <token>`. The port is the web page's own number, but UDP.
-3. A listener sends a hello packet every second, which tells the Pi where to send and keeps firewalls open. A sender just sends audio.
+3. A listener sends a hello packet every second, which tells the Pi where to send and how far behind to repeat each block, and keeps firewalls open. A sender just sends audio.
 4. The link ends when the WebSocket closes, so the transmit stops work as before. It also ends after 10 s without a hello, or 5 s without transmit audio.
 
 Packets count only with the right token and from the address that opened the WebSocket. The token is not encryption: the link is meant for the home network or a VPN.
@@ -132,7 +132,7 @@ Packet layout, little-endian:
 | 0 | Version, 1 |
 | 1 | 1 hello, 2 audio, 3 silence |
 | 2 | Channels, 1 or 2, plus 16 for the narrow format |
-| 3 | Repeat age: how many packets ago the repeated block was first sent, 0 for no repeat |
+| 3 | Repeat age: how many packets ago the repeated block was first sent, 0 for no repeat. In a hello, the wanted repeat delay in units of 5 ms, 0 if not said |
 | 4-11 | Token |
 | 12-15 | Sequence number |
 | 16-19 | Sender's clock in microseconds, for measuring changes in delay |
@@ -141,7 +141,7 @@ Packet layout, little-endian:
 
 - A 10 ms block with its repeat would not fit in one network packet, hence 5 ms. A packet is 980 bytes, or 1.6 Mbit/s for one channel.
 - Only the channel being played is sent. Transmit audio is sent as the average of left and right, so a program that plays on one side only comes out at half level.
-- Repeating the block just before was tried first. Lost packets often come in runs, which took the repeat too, so it was moved to 20 ms. Runs of up to 20 ms are now repaired.
+- Repeating the block just before was tried first. Lost packets often come in runs, which took the repeat too, so it was moved to 20 ms. On 2026-12-15 a storm on the laptop's Wi-Fi lost 10 packets, of which 3 were in too long a run to repair, so the client's **Repeat** box now sets how far behind it comes: 80 ms by default, 20 to 200 ms. Runs of up to that length are repaired, with no more traffic. The client never asks for more than half its buffer, so that the repeat comes in time. Transmit audio keeps to 20 ms, as does an older client or Pi.
 
 Simulated on the Pi with the real server and client code, 60 to 90 s each (automatic buffer):
 

@@ -31,6 +31,7 @@ internal sealed class MainForm : Form
     private readonly CheckBox _automatic = new() { Text = "Automatic", AutoSize = true, Margin = new Padding(12, 3, 3, 3) };
     private readonly NumericUpDown _silence = new() { Minimum = 0, Maximum = ClientSettings.MaximumSilenceMs, Increment = 100, Width = 80 };
     private readonly NumericUpDown _smallest = new() { Minimum = 40, Maximum = 500, Increment = 10, Width = 80 };
+    private readonly NumericUpDown _repeat = new() { Minimum = AudioPacket.ShortestRepeatMs, Maximum = AudioPacket.LongestRepeatMs, Increment = 10, Width = 80 };
     private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
@@ -91,6 +92,9 @@ internal sealed class MainForm : Form
         AddRow(table, "Play through", _output);
         AddRow(table, "Channel", _channel);
         AddRow(table, "Audio link", _linkChoice);
+        FlowLayoutPanel repeat = new() { AutoSize = true };
+        repeat.Controls.AddRange([_repeat, new Label { Text = "ms behind, or half the buffer if less", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }]);
+        AddRow(table, "Repeat", repeat);
         AddRow(table, "Receive quality", _receiveFormat);
         FlowLayoutPanel bufferSize = new() { AutoSize = true };
         bufferSize.Controls.AddRange([_bufferMs, _automatic]);
@@ -138,6 +142,8 @@ internal sealed class MainForm : Form
         _bufferMs.Enabled = !_automatic.Checked;
         _silence.Value = _settings.AcceptedSilenceMs;
         _smallest.Value = _settings.SmallestMs;
+        _repeat.Value = _settings.RepeatMs;
+        _repeat.Enabled = _settings.Link == AudioLink.Udp;
         _silence.Enabled = _automatic.Checked;
         _smallest.Enabled = _automatic.Checked;
         _channel.Items.AddRange([ChannelChoice.Left, ChannelChoice.Right, ChannelChoice.Both]);
@@ -153,6 +159,7 @@ internal sealed class MainForm : Form
         _automatic.CheckedChanged += (_, _) => ApplyAutomatic();
         _silence.ValueChanged += (_, _) => ApplySilence();
         _smallest.ValueChanged += (_, _) => ApplySilence();
+        _repeat.ValueChanged += (_, _) => ApplyRepeat();
         _linkChoice.SelectionChangeCommitted += (_, _) => ChangeLink();
         _skipSilence.CheckedChanged += (_, _) => SaveFormats();
         _receiveFormat.SelectionChangeCommitted += (_, _) => SaveFormats();
@@ -305,6 +312,7 @@ internal sealed class MainForm : Form
         }
 
         _settings.Link = link;
+        _repeat.Enabled = link == AudioLink.Udp;
         _settings.Save();
         if (_automatic.Checked)
         {
@@ -533,6 +541,7 @@ internal sealed class MainForm : Form
         _settings.AutomaticBuffer = _automatic.Checked;
         _settings.AcceptedSilenceMs = (int)_silence.Value;
         _settings.SmallestMs = (int)_smallest.Value;
+        _settings.RepeatMs = (int)_repeat.Value;
         _settings.Save();
         try
         {
@@ -596,7 +605,10 @@ internal sealed class MainForm : Form
             _ => PacketChannels.Both,
         };
         _stop = new CancellationTokenSource();
-        AudioReceiver receiver = new(server, _buffer!, _pauses, _settings.Link, channels, AudioPriority.RaiseThread);
+        AudioReceiver receiver = new(server, _buffer!, _pauses, _settings.Link, channels, AudioPriority.RaiseThread)
+        {
+            RepeatMs = (int)_repeat.Value,
+        };
         _receiver = receiver;
         CancellationToken token = _stop.Token;
         _ = Task.Run(() => receiver.RunAsync(token));
@@ -639,6 +651,7 @@ internal sealed class MainForm : Form
         _settings.AutomaticBuffer = _automatic.Checked;
         _settings.AcceptedSilenceMs = (int)_silence.Value;
         _settings.SmallestMs = (int)_smallest.Value;
+        _settings.RepeatMs = (int)_repeat.Value;
         _settings.Save();
     }
 
@@ -671,6 +684,15 @@ internal sealed class MainForm : Form
         {
             _buffer.TargetMs = (int)_bufferMs.Value;
             ResetCounts();
+        }
+    }
+
+    /// <summary>The Pi hears of it within a second.</summary>
+    private void ApplyRepeat()
+    {
+        if (_receiver is not null)
+        {
+            _receiver.RepeatMs = (int)_repeat.Value;
         }
     }
 
@@ -744,7 +766,7 @@ internal sealed class MainForm : Form
         _bufferNeeded.Text = DescribeNeeded(stats, elapsed);
         _counts.Text = $"{stats.Gaps} gaps ({stats.SilenceMs:F0} ms), {stats.Skips} skips, {stats.BlocksLost} blocks lost in {elapsed:h\\:mm\\:ss}"
             + (_receiver.Packets is PacketStats packets
-                ? $"\nPackets: {packets.Lost} lost of {packets.Received + packets.Lost}, {packets.Repaired} repaired"
+                ? $"\nPackets: {packets.Lost} lost of {packets.Received + packets.Lost}, {packets.Repaired} repaired by repeats {packets.RepeatMs} ms behind"
                 : "");
         _pauseText.Text = $"Longest: network {_pauses.LongestMs(PauseSource.Network):F0} ms, sound card {_pauses.LongestMs(PauseSource.SoundCard):F0} ms, this program {_pauses.LongestMs(PauseSource.Program):F0} ms\n"
             + _pauses.Describe(4).Replace("; ", "\n", StringComparison.Ordinal);

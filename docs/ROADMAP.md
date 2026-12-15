@@ -42,7 +42,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
   - one client at a time holds transmit and CAT control, with explicit take and release
   - each client can be set to receive only
   - a list of connected clients, with the ability to disconnect one remotely, from the Pi's web page or the controlling client
-- [x] Audio over UDP as a second choice of link, each block repeated 20 ms later, so that lost packets cause no pause ([audio.md](audio.md#udp-audio-link))
+- [x] Audio over UDP as a second choice of link, each block repeated a little later (the delay is a client setting), so that lost packets cause no pause ([audio.md](audio.md#udp-audio-link))
 - [x] Automatic buffer sized by the silence accepted, instead of the longest pause
 - [ ] Accepted silence for transmit audio too, once receive has proved itself (Martin's request; the Pi uses 0 today)
 - [ ] Choose the accepted silence from the radio's mode: little for FT8 and WSPR, more for CW and voice, where delay matters most

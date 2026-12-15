@@ -31,6 +31,7 @@ internal sealed class AudioReceiver
     private long _lastReport;
     private long _gapsReported;
     private volatile string _state = "Connecting";
+    private volatile int _repeatMs = AudioPacket.ShortestRepeatMs;
 
     public AudioReceiver(string server, JitterBuffer buffer, PauseLog pauses, AudioLink link, PacketChannels channels,
         Action? raiseThread = null)
@@ -45,6 +46,16 @@ internal sealed class AudioReceiver
 
     public string State => _state;
     public TrafficMeter Traffic { get; } = new();
+
+    /// <summary>
+    /// How far behind each block to ask the Pi for its repeat. It takes effect within a second,
+    /// and never goes over half the buffer, so that the repeat comes in time even when late.
+    /// </summary>
+    public int RepeatMs
+    {
+        get => _repeatMs;
+        set => _repeatMs = value;
+    }
 
     /// <summary>Null when audio comes over TCP, which never loses packets but waits for them.</summary>
     public PacketStats? Packets => _packets?.GetStats();
@@ -225,13 +236,14 @@ internal sealed class AudioReceiver
         await link.CancelAsync().ConfigureAwait(false);
     }
 
-    /// <summary>Tells the Pi where to send, and keeps this PC's firewall letting the audio in.</summary>
-    private static async Task SendHellosAsync(Socket socket, ulong token, CancellationToken stop)
+    /// <summary>Tells the Pi where to send and how far behind to repeat, and keeps this PC's firewall letting the audio in.</summary>
+    private async Task SendHellosAsync(Socket socket, ulong token, CancellationToken stop)
     {
         byte[] hello = new byte[AudioPacket.HeaderBytes];
-        _ = AudioPacket.WriteHello(hello, token);
         while (!stop.IsCancellationRequested)
         {
+            int repeatMs = Math.Clamp(Math.Min(_repeatMs, _buffer.TargetMs / 2), AudioPacket.ShortestRepeatMs, AudioPacket.LongestRepeatMs);
+            _ = AudioPacket.WriteHello(hello, token, repeatMs);
             try
             {
                 await socket.SendAsync(hello, SocketFlags.None, stop).ConfigureAwait(false);

@@ -18,6 +18,7 @@ internal sealed class ClientSettings
     private const string SkipSilenceName = "SCULAN101_TX_SKIP_SILENCE";
     private const string SilenceName = "SCULAN101_BUFFER_SILENCE_MS";
     private const string SmallestName = "SCULAN101_BUFFER_MIN_MS";
+    private const string RepeatName = "SCULAN101_REPEAT_MS";
     private const string CatComPortName = "SCULAN101_CAT_COM_PORT";
     private const string RawCatPortName = "SCULAN101_RAW_CAT_PORT";
     private const string BufferName = "SCULAN101_BUFFER_MS";
@@ -49,6 +50,9 @@ internal sealed class ClientSettings
     /// <summary>The automatic receive buffer never goes below this.</summary>
     public int SmallestMs { get; set; }
 
+    /// <summary>How far behind each received block its repeat should be, over UDP.</summary>
+    public int RepeatMs { get; set; }
+
     public static ClientSettings Load()
     {
         return new ClientSettings
@@ -73,6 +77,9 @@ internal sealed class ClientSettings
             SmallestMs = int.TryParse(Environment.GetEnvironmentVariable(SmallestName), out int smallest)
                 ? Math.Clamp(smallest, 40, 500)
                 : 40,
+            RepeatMs = int.TryParse(Environment.GetEnvironmentVariable(RepeatName), out int repeat)
+                ? Math.Clamp(repeat, AudioPacket.ShortestRepeatMs, AudioPacket.LongestRepeatMs)
+                : 80,
             AutomaticBuffer = Environment.GetEnvironmentVariable(AutomaticName)?.Trim() != "0",
         };
     }
@@ -90,6 +97,7 @@ internal sealed class ClientSettings
         SaveOne(SkipSilenceName, SkipSilence ? "1" : "0");
         SaveOne(SilenceName, AcceptedSilenceMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(SmallestName, SmallestMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveOne(RepeatName, RepeatMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
