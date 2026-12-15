@@ -20,8 +20,14 @@ internal static class Program
     private static readonly TimeSpan _senderSilenceLimit = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _reportInterval = TimeSpan.FromMinutes(1);
 
+    // Requests that use the CAT port each hold a thread while the radio answers. By default only
+    // one per processor is ready, and more come slowly, which held up the audio meanwhile.
+    private const int ReadyThreads = 100;
+
     private static void Main(string[] args)
     {
+        ThreadPool.GetMinThreads(out _, out int completionThreads);
+        ThreadPool.SetMinThreads(ReadyThreads, completionThreads);
         ServerSettings settings = ServerSettings.FromEnvironment();
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         builder.WebHost.UseUrls($"http://0.0.0.0:{settings.WebPort}");

@@ -18,6 +18,9 @@ internal sealed partial class AudioCapture : BackgroundService
     private const int AudioBytes = FramesPerBlock * Channels * sizeof(short);
 
     private readonly ConcurrentDictionary<Guid, Channel<byte[]>> _listeners = new();
+    private static readonly TimeSpan _quickRetry = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan _slowRetry = TimeSpan.FromSeconds(2);
+
     private readonly string? _device;
     private readonly ILogger<AudioCapture> _logger;
     private long _blocks;
@@ -63,19 +66,27 @@ internal sealed partial class AudioCapture : BackgroundService
 
     private void Run(string device, CancellationToken stop)
     {
+        int failures = 0;
         while (!stop.IsCancellationRequested)
         {
+            long blocks = Blocks;
             try
             {
                 CaptureUntilError(device, stop);
             }
             catch (Exception ex) when (ex is IOException or DllNotFoundException)
             {
-                _logger.LogWarning("Audio capture stopped: {Message}. Retrying.", ex.Message);
+                if (failures is 0 or 20)
+                {
+                    _logger.LogWarning("Audio capture stopped: {Message}. Retrying.", ex.Message);
+                }
             }
 
+            // The radio's USB sound can stall for a second or so. Be quick to pick it up again,
+            // but don't keep trying at that rate while the radio is unplugged.
             _running = false;
-            stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
+            failures = Blocks > blocks ? 0 : failures + 1;
+            stop.WaitHandle.WaitOne(failures < 20 ? _quickRetry : _slowRetry);
         }
     }
 
@@ -86,6 +97,7 @@ internal sealed partial class AudioCapture : BackgroundService
         {
             Configure(pcm);
             Check(snd_pcm_start(pcm), "start");
+            _logger.LogInformation("Audio capture started");
             short[] samples = new short[FramesPerBlock * Channels];
             int filled = 0;
             while (!stop.IsCancellationRequested)

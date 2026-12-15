@@ -37,6 +37,7 @@ internal sealed class CatLink : BackgroundService
     private SerialPort? _port;
     private readonly List<string> _inbox = [];
     private bool _listening;
+    private int _lateAnswers;
     private volatile bool _reportsWanted;
     private bool _reportsOn;
     private int _waiting;
@@ -150,41 +151,47 @@ internal sealed class CatLink : BackgroundService
     /// </summary>
     public string? TryKey(int maximumWatts)
     {
-        string? problem = "the radio didn't answer";
-        bool answered = TryUsePort(port =>
+        string? problem = null;
+        bool answered = false;
+
+        // The radio is sometimes slow just after a transmission. Nothing was keyed, so ask again.
+        for (int attempt = 0; attempt < 2 && !answered && !_keyed; attempt++)
         {
-            if (!IsInDataMode(port))
-            {
-                problem = "the radio isn't in DATA-U or DATA-L";
-                return;
-            }
+            answered = TryUsePort(port => problem = KeyIfReady(port, maximumWatts));
+        }
 
-            if (Query(port, "TX") != "0")
-            {
-                problem = "the radio is already transmitting";
-                return;
-            }
-
-            if (ReadNumber(port, "PC") > maximumWatts)
-            {
-                port.Write(string.Create(CultureInfo.InvariantCulture, $"PC{maximumWatts:D3};"));
-                if (ReadNumber(port, "PC") > maximumWatts)
-                {
-                    problem = "the radio didn't accept the power limit";
-                    return;
-                }
-            }
-
-            _keyed = true;
-            port.Write("TX1;");
-            problem = Query(port, "TX") == "1" ? null : "the radio didn't start transmitting";
-        });
         if ((!answered || problem is not null) && _keyed)
         {
             TryUnkey();
         }
 
         return answered ? problem : "the radio didn't answer";
+    }
+
+    private string? KeyIfReady(SerialPort port, int maximumWatts)
+    {
+        if (!IsInDataMode(port))
+        {
+            return "the radio isn't in DATA-U or DATA-L";
+        }
+
+        if (Query(port, "TX") != "0")
+        {
+            return "the radio is already transmitting";
+        }
+
+        if (ReadNumber(port, "PC") > maximumWatts)
+        {
+            port.Write(string.Create(CultureInfo.InvariantCulture, $"PC{maximumWatts:D3};"));
+            if (ReadNumber(port, "PC") > maximumWatts)
+            {
+                return "the radio didn't accept the power limit";
+            }
+        }
+
+        _keyed = true;
+        port.Write("TX1;");
+        return Query(port, "TX") == "1" ? null : "the radio didn't start transmitting";
     }
 
     /// <summary>Returns true once the radio confirms that it isn't keyed over CAT.</summary>
@@ -377,7 +384,13 @@ internal sealed class CatLink : BackgroundService
                 }
 
                 // Programs get their turn between these questions.
+                bool wasOn = _status.RadioOn;
                 _status = ReadStatus(port);
+                if (_status.RadioOn != wasOn)
+                {
+                    _logger.LogInformation("CAT: the radio {Change}", wasOn ? "stopped answering" : "is answering");
+                }
+
                 ApplyReports(port);
 
                 stop.WaitHandle.WaitOne(100);
@@ -482,6 +495,7 @@ internal sealed class CatLink : BackgroundService
             long start = Stopwatch.GetTimestamp();
             try
             {
+                SkipLateAnswers();
                 port.Write(command == "ID" ? "ID;" : command + ";ID;");
                 lock (_inbox)
                 {
@@ -490,6 +504,7 @@ internal sealed class CatLink : BackgroundService
                     {
                         if (!Monitor.Wait(_inbox, _answerLimit) || Stopwatch.GetElapsedTime(start) > _busyAnswerLimit)
                         {
+                            _lateAnswers++;
                             throw new TimeoutException($"No answer to {command}");
                         }
                     }
@@ -518,6 +533,36 @@ internal sealed class CatLink : BackgroundService
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// After a question went unanswered, waits a moment for its answer. Coming later, it would
+    /// be taken for the answer to the next question, and so on for as long as the port is busy.
+    /// </summary>
+    private void SkipLateAnswers()
+    {
+        if (_lateAnswers == 0)
+        {
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        lock (_inbox)
+        {
+            while (_inbox.Count(message => message.StartsWith("ID", StringComparison.Ordinal)) < _lateAnswers
+                && Stopwatch.GetElapsedTime(start) < _answerLimit)
+            {
+                _ = Monitor.Wait(_inbox, _answerLimit);
+            }
+
+            _lateAnswers = 0;
+            foreach (string message in _inbox.Where(message => message.Length > 2 && !message.StartsWith("ID", StringComparison.Ordinal)))
+            {
+                Reported?.Invoke(message + ";");
+            }
+
+            _inbox.Clear();
         }
     }
 

@@ -9,6 +9,7 @@ Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front 
   nopower  ignores the power setting
   off      switched off, until it gets the power-on sequence
   noff     ignores the power-off command
+"spin 500" turns the dial quickly, and "sleep 800" answers nothing for 800 ms, then catches up.
 """
 import os, pty, select, sys, time, tty
 
@@ -100,6 +101,11 @@ while True:
         else:
             if order.startswith('spin '):  # the dial, turned quickly
                 spin = iter(range(int(order[5:])))
+            elif order.startswith('sleep '):
+                os.remove(folder + '/ctl')
+                log('CTL ' + order)
+                time.sleep(int(order[6:]) / 1000)
+                continue
             else:
                 mode = order
         log('CTL ' + order)

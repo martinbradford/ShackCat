@@ -111,7 +111,7 @@ internal sealed partial class TransmitAudio : BackgroundService
                 catch (Exception ex) when (ex is IOException or DllNotFoundException)
                 {
                     _logger.LogWarning("Transmit audio output stopped: {Message}", ex.Message);
-                    stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(1));
+                    stop.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(250));
                 }
             }
         }
