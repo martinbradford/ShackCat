@@ -194,6 +194,20 @@ cat = RawCat()
 x = re.findall(r'TX.;', watcher.hear(.3))
 check('reports transmitting too', x == ['TX1;', 'TX0;'] * 3, x)
 
+# The radio loses a command now and then
+control('lossy')
+x = [a for a in (cat.ask('FA;FB;') for _ in range(300)) if a != 'FA014074000;FB006999300;']
+check('a radio that loses some commands: every question answered', not x, x[:3])
+check('a refused question still is', cat.ask('ZZ;') == '?;')
+cat.ask('TX1;')
+t = time.time()
+time.sleep(8)
+check('and doesn\'t end a transmission', transmitting() and not edges(t), (edges(t), last_event()))
+cat.ask('TX0;')
+time.sleep(1)
+control('ok')
+watcher.hear(.2)
+
 # Split, with the sub band in another mode
 control('FT=1')
 control('MD1=2')
@@ -237,5 +251,5 @@ try:
 except ConnectionError:
     ended = True
 check('hangs up on a web request', ended and 'FA007000000' not in got, got)
-check('the radio was never keyed except as expected', sum('TX 1' in what for _, what in radio_log()) == 4, radio_log())
+check('the radio was never keyed except as expected', sum('TX 1' in what for _, what in radio_log()) == 5, radio_log())
 finish()

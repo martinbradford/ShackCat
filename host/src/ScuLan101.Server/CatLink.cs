@@ -27,6 +27,8 @@ internal sealed class CatLink : BackgroundService
     private const long MaximumHertz = 75_000_000;
     private static readonly TimeSpan _answerLimit = TimeSpan.FromMilliseconds(300);
 
+    private static readonly TimeSpan _lateLimit = TimeSpan.FromMilliseconds(100);
+
     // For a radio that reports so much that its answer is held up.
     private static readonly TimeSpan _busyAnswerLimit = TimeSpan.FromSeconds(1);
 
@@ -87,7 +89,7 @@ internal sealed class CatLink : BackgroundService
 
             try
             {
-                Talk(port, command, asks, reply => answer(reply + ";"));
+                Talk(port, command, asks, reply => answer(reply + ";"), asks ? 2 : 1);
             }
             catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException)
             {
@@ -219,9 +221,17 @@ internal sealed class CatLink : BackgroundService
     public bool IsTransmittingSafely(int maximumWatts)
     {
         bool safe = false;
-        return TryUsePort(port => safe = Query(port, "TX") == "1"
-            && ReadNumber(port, "PC") <= maximumWatts
-            && IsInDataMode(port)) && safe;
+        bool answered = false;
+
+        // One slow answer isn't worth ending a transmission for, but two are.
+        for (int attempt = 0; attempt < 2 && !answered; attempt++)
+        {
+            answered = TryUsePort(port => safe = Query(port, "TX") == "1"
+                && ReadNumber(port, "PC") <= maximumWatts
+                && IsInDataMode(port));
+        }
+
+        return answered && safe;
     }
 
     /// <summary>
@@ -385,7 +395,10 @@ internal sealed class CatLink : BackgroundService
 
                 // Programs get their turn between these questions.
                 bool wasOn = _status.RadioOn;
-                _status = ReadStatus(port);
+
+                // Now and then the radio is slow with one answer, which doesn't mean it's off.
+                RadioStatus status = ReadStatus(port);
+                _status = wasOn && !status.RadioOn ? ReadStatus(port) : status;
                 if (_status.RadioOn != wasOn)
                 {
                     _logger.LogInformation("CAT: the radio {Change}", wasOn ? "stopped answering" : "is answering");
@@ -393,7 +406,8 @@ internal sealed class CatLink : BackgroundService
 
                 ApplyReports(port);
 
-                stop.WaitHandle.WaitOne(100);
+                // Its reports already tell programs what changes, so leave it more time for them.
+                stop.WaitHandle.WaitOne(_reportsOn ? 250 : 100);
             }
         }
         finally
@@ -432,6 +446,11 @@ internal sealed class CatLink : BackgroundService
         }
         catch (Exception ex) when (ex is TimeoutException or FormatException)
         {
+            if (_status.RadioOn)
+            {
+                _logger.LogInformation("CAT: {Problem}", ex.Message);
+            }
+
             return RadioStatus.Off;
         }
     }
@@ -469,7 +488,7 @@ internal sealed class CatLink : BackgroundService
     {
         string reply = "";
         long start = Stopwatch.GetTimestamp();
-        Talk(port, command, true, answer => reply = answer);
+        Talk(port, command, true, answer => reply = answer, 2);
         milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         return reply.Length > command.Length && reply.StartsWith(command, StringComparison.Ordinal)
             ? reply[command.Length..]
@@ -481,59 +500,102 @@ internal sealed class CatLink : BackgroundService
     /// The radio answers nothing to a setting, and may send reports of its own at any time.
     /// The last message that fits the question is its answer, and the others are reports.
     /// </summary>
-    private void Talk(SerialPort port, string command, bool asks, Action<string> answer)
+    /// <remarks>
+    /// While the radio sends reports, it loses part of about one question in several hundred,
+    /// and answers "?" or nothing. Asking again does no harm, but repeating a setting could.
+    /// </remarks>
+    private void Talk(SerialPort port, string command, bool asks, Action<string> answer, int attempts = 1)
     {
         lock (_portLock)
         {
-            lock (_inbox)
+            for (; attempts > 1; attempts--)
             {
-                _inbox.Clear();
-                _listening = true;
-            }
-
-            int end = -1;
-            long start = Stopwatch.GetTimestamp();
-            try
-            {
-                SkipLateAnswers();
-                port.Write(command == "ID" ? "ID;" : command + ";ID;");
-                lock (_inbox)
+                try
                 {
-                    // Not just the newest message: a report may follow the ID at once.
-                    while ((end = _inbox.FindIndex(message => message.StartsWith("ID", StringComparison.Ordinal))) < 0)
+                    if (TalkOnce(port, command, asks, answer, true))
                     {
-                        if (!Monitor.Wait(_inbox, _answerLimit) || Stopwatch.GetElapsedTime(start) > _busyAnswerLimit)
-                        {
-                            _lateAnswers++;
-                            throw new TimeoutException($"No answer to {command}");
-                        }
+                        return;
                     }
                 }
-            }
-            finally
-            {
-                // All in one go, so that nothing newer can overtake an older message.
-                lock (_inbox)
+                catch (TimeoutException)
                 {
-                    _listening = false;
-                    int last = command == "ID" ? end
-                        : asks && _inbox.Count > 0 ? _inbox.FindLastIndex(end < 0 ? _inbox.Count - 1 : end,
-                            message => message.StartsWith(command, StringComparison.Ordinal))
-                        : -1;
-                    for (int i = 0; i < _inbox.Count; i++)
+                    // Once more.
+                }
+            }
+
+            _ = TalkOnce(port, command, asks, answer, false);
+        }
+    }
+
+    /// <summary>Returns false if the radio refused it and <paramref name="mayRepeat"/> is set. The refusal is then kept back.</summary>
+    private bool TalkOnce(SerialPort port, string command, bool asks, Action<string> answer, bool mayRepeat)
+    {
+        bool refused = false;
+        lock (_inbox)
+        {
+            _inbox.Clear();
+            _listening = true;
+        }
+
+        int end = -1;
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            SkipLateAnswers();
+            port.Write(command == "ID" ? "ID;" : command + ";ID;");
+            lock (_inbox)
+            {
+                // Not just the newest message: a report may follow the ID at once.
+                while ((end = _inbox.FindIndex(message => message.StartsWith("ID", StringComparison.Ordinal))) < 0)
+                {
+                    if (!Monitor.Wait(_inbox, _answerLimit) || Stopwatch.GetElapsedTime(start) > _busyAnswerLimit)
                     {
-                        if (i == last || _inbox[i] == "?")
+                        _lateAnswers++;
+                        if (asks && _inbox.Exists(message => message.StartsWith(command, StringComparison.Ordinal)))
                         {
-                            answer(_inbox[i]);
+                            // Only the ID was lost.
+                            break;
                         }
-                        else if (i != end)
-                        {
-                            Reported?.Invoke(_inbox[i] + ";");
-                        }
+
+                        throw new TimeoutException($"No answer to {command}");
                     }
                 }
             }
         }
+        finally
+        {
+            // All in one go, so that nothing newer can overtake an older message.
+            lock (_inbox)
+            {
+                _listening = false;
+                int last = command == "ID" ? end
+                    : asks && _inbox.Count > 0 ? _inbox.FindLastIndex(end < 0 ? _inbox.Count - 1 : end,
+                        message => message.StartsWith(command, StringComparison.Ordinal))
+                    : -1;
+                for (int i = 0; i < _inbox.Count; i++)
+                {
+                    if (_inbox[i] == "?")
+                    {
+                        // With an answer as well, it was the ID that the radio didn't understand.
+                        refused = last < 0;
+                        if (refused && !mayRepeat)
+                        {
+                            answer(_inbox[i]);
+                        }
+                    }
+                    else if (i == last)
+                    {
+                        answer(_inbox[i]);
+                    }
+                    else if (i != end)
+                    {
+                        Reported?.Invoke(_inbox[i] + ";");
+                    }
+                }
+            }
+        }
+
+        return !refused;
     }
 
     /// <summary>
@@ -551,9 +613,9 @@ internal sealed class CatLink : BackgroundService
         lock (_inbox)
         {
             while (_inbox.Count(message => message.StartsWith("ID", StringComparison.Ordinal)) < _lateAnswers
-                && Stopwatch.GetElapsedTime(start) < _answerLimit)
+                && Stopwatch.GetElapsedTime(start) < _lateLimit)
             {
-                _ = Monitor.Wait(_inbox, _answerLimit);
+                _ = Monitor.Wait(_inbox, _lateLimit);
             }
 
             _lateAnswers = 0;

@@ -9,7 +9,8 @@ Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front 
   nopower  ignores the power setting
   off      switched off, until it gets the power-on sequence
   noff     ignores the power-off command
-"spin 500" turns the dial quickly, and "sleep 800" answers nothing for 800 ms, then catches up.
+"lossy" loses every 40th command, or the start of it, as the real one does while it sends
+reports. "spin 500" turns the dial quickly, and "sleep 800" answers nothing for 800 ms, then catches up.
 """
 import os, pty, select, sys, time, tty
 
@@ -27,6 +28,7 @@ state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '
 LONG_NAMES = ('MD0', 'MD1', 'SM0', 'RM4', 'RM5', 'RM6', 'AG0', 'AN0', 'SH0', 'NA0', 'EX030111', 'KM1')
 mode = 'ok'
 previous = 0
+handled = 0
 spin = iter(())
 pending = b''
 command_file = open(folder + '/commands.log', 'w', buffering=1)  # every command, for checking what got through
@@ -39,12 +41,17 @@ def log(text):
 
 def report(name):
     """Auto Information: the radio tells of each change by itself."""
-    if state['AI'] == '1' and mode == 'ok':
+    if state['AI'] == '1' and mode in ('ok', 'lossy'):
         os.write(master, (name + state[name] + ';').encode())
 
 
 def handle(command):
-    global mode, previous, pending
+    global mode, previous, pending, handled
+    handled += 1
+    if mode == 'lossy' and handled % 40 == 0:
+        if handled % 80 == 0:
+            os.write(master, b'?;')
+        return
     if mode == 'dead':
         return
     if mode == 'off':
