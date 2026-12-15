@@ -184,16 +184,28 @@ internal sealed class CatLink : BackgroundService
 
         if (ReadNumber(port, "PC") > maximumWatts)
         {
-            port.Write(string.Create(CultureInfo.InvariantCulture, $"PC{maximumWatts:D3};"));
-            if (ReadNumber(port, "PC") > maximumWatts)
+            string limit = string.Create(CultureInfo.InvariantCulture, $"PC{maximumWatts:D3};");
+            if (!Set(port, limit, () => ReadNumber(port, "PC") <= maximumWatts))
             {
                 return "the radio didn't accept the power limit";
             }
         }
 
         _keyed = true;
-        port.Write("TX1;");
-        return Query(port, "TX") == "1" ? null : "the radio didn't start transmitting";
+        return Set(port, "TX1;", () => Query(port, "TX") == "1") ? null : "the radio didn't start transmitting";
+    }
+
+    /// <summary>Sends a setting, and once more if reading it back shows that the radio lost it.</summary>
+    private static bool Set(SerialPort port, string command, Func<bool> accepted)
+    {
+        port.Write(command);
+        if (accepted())
+        {
+            return true;
+        }
+
+        port.Write(command);
+        return accepted();
     }
 
     /// <summary>Returns true once the radio confirms that it isn't keyed over CAT.</summary>
@@ -527,10 +539,10 @@ internal sealed class CatLink : BackgroundService
         }
     }
 
-    /// <summary>Returns false if the radio refused it and <paramref name="mayRepeat"/> is set. The refusal is then kept back.</summary>
+    /// <summary>Returns false if a question got no answer. With <paramref name="mayRepeat"/>, a refusal is kept back.</summary>
     private bool TalkOnce(SerialPort port, string command, bool asks, Action<string> answer, bool mayRepeat)
     {
-        bool refused = false;
+        bool answered = true;
         lock (_inbox)
         {
             _inbox.Clear();
@@ -572,13 +584,13 @@ internal sealed class CatLink : BackgroundService
                     : asks && _inbox.Count > 0 ? _inbox.FindLastIndex(end < 0 ? _inbox.Count - 1 : end,
                         message => message.StartsWith(command, StringComparison.Ordinal))
                     : -1;
+                answered = !asks || last >= 0;
                 for (int i = 0; i < _inbox.Count; i++)
                 {
                     if (_inbox[i] == "?")
                     {
                         // With an answer as well, it was the ID that the radio didn't understand.
-                        refused = last < 0;
-                        if (refused && !mayRepeat)
+                        if (last < 0 && !mayRepeat)
                         {
                             answer(_inbox[i]);
                         }
@@ -595,7 +607,7 @@ internal sealed class CatLink : BackgroundService
             }
         }
 
-        return !refused;
+        return answered;
     }
 
     /// <summary>
@@ -696,10 +708,10 @@ internal sealed class CatLink : BackgroundService
             bool wanted = _reportsWanted;
             try
             {
-                Talk(port, wanted ? "AI1" : "AI0", false, _ => { });
-                _reportsOn = wanted;
+                string value = wanted ? "1" : "0";
+                _reportsOn = Set(port, $"AI{value};", () => Query(port, "AI") == value) == wanted;
             }
-            catch (TimeoutException)
+            catch (Exception ex) when (ex is TimeoutException or FormatException)
             {
                 // Tried again after the next poll.
             }

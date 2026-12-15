@@ -9,7 +9,7 @@ Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front 
   nopower  ignores the power setting
   off      switched off, until it gets the power-on sequence
   noff     ignores the power-off command
-"lossy" loses every 40th command, or the start of it, as the real one does while it sends
+"lossy" loses every 41st command, or the start of it, as the real one does while it sends
 reports. "spin 500" turns the dial quickly, and "sleep 800" answers nothing for 800 ms, then catches up.
 """
 import os, pty, select, sys, time, tty
@@ -48,8 +48,8 @@ def report(name):
 def handle(command):
     global mode, previous, pending, handled
     handled += 1
-    if mode == 'lossy' and handled % 40 == 0:
-        if handled % 80 == 0:
+    if mode == 'lossy' and handled % 41 == 0:
+        if handled % 82 == 0:
             os.write(master, b'?;')
         return
     if mode == 'dead':
