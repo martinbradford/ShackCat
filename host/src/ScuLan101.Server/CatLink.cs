@@ -16,7 +16,7 @@ internal sealed record RadioStatus(bool RadioOn, long VfoA, long VfoB, string Mo
 
 /// <summary>
 /// Owns the radio's CAT port. Polls status, and offers network clients a few typed
-/// operations: read or set VFO A and the mode. No raw client text reaches the radio.
+/// operations, and raw commands that <see cref="ScuLan101.Protocol.CatCommand"/> has passed.
 /// Only <see cref="TransmitControl"/> may call <see cref="TryKey"/>.
 /// </summary>
 internal sealed class CatLink : BackgroundService
@@ -30,6 +30,7 @@ internal sealed class CatLink : BackgroundService
     private volatile RadioStatus _status = RadioStatus.Off;
     private readonly Lock _portLock = new();
     private SerialPort? _port;
+    private int _waiting;
     private double _lastReplyMs;
     private bool _keyed;
 
@@ -40,6 +41,48 @@ internal sealed class CatLink : BackgroundService
     }
 
     public RadioStatus Status => _status;
+
+    /// <summary>
+    /// Passes on a command from a program and returns the radio's answer with its semicolon,
+    /// or nothing after a setting or when the radio doesn't answer. The caller must have
+    /// checked the command.
+    /// </summary>
+    public string Exchange(string command)
+    {
+        // A flood of these mustn't hold up the transmit checks, which use the same port.
+        while (Volatile.Read(ref _waiting) > 0)
+        {
+            Thread.Sleep(1);
+        }
+
+        string answer = "";
+        lock (_portLock)
+        {
+            if (_port is not SerialPort port || !_status.RadioOn)
+            {
+                return "";
+            }
+
+            try
+            {
+                // The radio says nothing after a setting, so ask for its ID as well: whatever
+                // comes before that is the answer.
+                port.DiscardInBuffer();
+                port.Write(command == "ID" ? "ID;" : command + ";ID;");
+                string reply;
+                while (!(reply = port.ReadLine()).StartsWith("ID", StringComparison.Ordinal))
+                {
+                    answer += reply + ";";
+                }
+
+                return command == "ID" ? reply + ";" : answer;
+            }
+            catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException)
+            {
+                return answer;
+            }
+        }
+    }
 
     /// <summary>Returns false when the radio doesn't answer.</summary>
     public bool TryGetFrequency(out long hertz)
@@ -99,8 +142,7 @@ internal sealed class CatLink : BackgroundService
         string? problem = "the radio didn't answer";
         bool answered = TryUsePort(port =>
         {
-            // In the other modes the radio could transmit its microphone.
-            if (Query(port, "MD0") is not ("8" or "C"))
+            if (!IsInDataMode(port))
             {
                 problem = "the radio isn't in DATA-U or DATA-L";
                 return;
@@ -161,7 +203,17 @@ internal sealed class CatLink : BackgroundService
         bool safe = false;
         return TryUsePort(port => safe = Query(port, "TX") == "1"
             && ReadNumber(port, "PC") <= maximumWatts
-            && Query(port, "MD0") is "8" or "C") && safe;
+            && IsInDataMode(port)) && safe;
+    }
+
+    /// <summary>
+    /// In the other modes the radio could transmit its microphone. With split, or the
+    /// transmitter on the sub band, both bands must be in a data mode.
+    /// </summary>
+    private bool IsInDataMode(SerialPort port)
+    {
+        return Query(port, "MD0") is "8" or "C"
+            && ((Query(port, "FT") == "0" && Query(port, "ST") == "0") || Query(port, "MD1") is "8" or "C");
     }
 
     /// <summary>
@@ -215,7 +267,7 @@ internal sealed class CatLink : BackgroundService
         return problem;
     }
 
-    private static bool Answers(SerialPort port)
+    private bool Answers(SerialPort port)
     {
         try
         {
@@ -229,8 +281,10 @@ internal sealed class CatLink : BackgroundService
 
     private bool TryUsePort(Action<SerialPort> action)
     {
+        Interlocked.Increment(ref _waiting);
         lock (_portLock)
         {
+            Interlocked.Decrement(ref _waiting);
             if (_port is null)
             {
                 return false;
@@ -304,10 +358,8 @@ internal sealed class CatLink : BackgroundService
         {
             while (!stop.IsCancellationRequested)
             {
-                lock (_portLock)
-                {
-                    _status = ReadStatus(port);
-                }
+                // Programs get their turn between these questions.
+                _status = ReadStatus(port);
 
                 stop.WaitHandle.WaitOne(100);
             }
@@ -359,13 +411,13 @@ internal sealed class CatLink : BackgroundService
     }
 
     /// <summary>The reply holds the reading in its first three digits, then three zeros.</summary>
-    private static int ReadMeter(SerialPort port, char meter)
+    private int ReadMeter(SerialPort port, char meter)
     {
         string reply = QueryRaw(port, $"RM{meter}", out _);
         return int.Parse(reply.AsSpan(0, Math.Min(3, reply.Length)), NumberStyles.None, CultureInfo.InvariantCulture);
     }
 
-    private static long ReadNumber(SerialPort port, string command)
+    private long ReadNumber(SerialPort port, string command)
     {
         return long.Parse(QueryRaw(port, command, out _), NumberStyles.None, CultureInfo.InvariantCulture);
     }
@@ -377,13 +429,18 @@ internal sealed class CatLink : BackgroundService
         return reply;
     }
 
-    private static string QueryRaw(SerialPort port, string command, out double milliseconds)
+    private string QueryRaw(SerialPort port, string command, out double milliseconds)
     {
-        port.DiscardInBuffer();
-        long start = Stopwatch.GetTimestamp();
-        port.Write(command + ";");
-        string reply = port.ReadLine();
-        milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        string reply;
+        lock (_portLock)
+        {
+            port.DiscardInBuffer();
+            long start = Stopwatch.GetTimestamp();
+            port.Write(command + ";");
+            reply = port.ReadLine();
+            milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+
         return reply.Length > command.Length && reply.StartsWith(command, StringComparison.Ordinal)
             ? reply[command.Length..]
             : throw new FormatException($"Unexpected reply to {command}: {reply}");

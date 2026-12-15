@@ -20,7 +20,7 @@ Keying is refused unless:
 - transmit is unlocked: from the [dashboard](dashboard.md), or with `SCULAN101_TX_ENABLE=1` at each start
 - the dashboard hasn't limited that computer to receive only
 - live transmit audio is arriving, from the same computer that asks to key
-- the radio is in DATA-U or DATA-L
+- the radio is in DATA-U or DATA-L, on both bands if split is on or the sub band transmits
 - the radio reads back a power setting at or below the limit (5 W by default)
 
 The Pi stops the transmission if:
@@ -80,4 +80,4 @@ The first WSJT-X transmissions broke up: the audio thread waited for a lock that
 
 ## Safety tests
 
-`host/tests/transmit/run.sh` checks every rule on this page: each way a transmission may start, must be refused or must stop, over both audio links, then recovery from a crash, switching the radio on and off, and the dashboard. It runs on the Pi with a separate copy of the server and a simulated radio, so the real radio and the installed server aren't touched. Run it before installing any change that affects transmit. It takes about 5 minutes.
+`host/tests/transmit/run.sh` checks every rule on this page: each way a transmission may start, must be refused or must stop, over both audio links, then recovery from a crash, switching the radio on and off, the dashboard, and raw CAT. It runs on the Pi with a separate copy of the server and a simulated radio, so the real radio and the installed server aren't touched. Run it before installing any change that affects transmit. It takes about 6 minutes.

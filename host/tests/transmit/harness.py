@@ -10,7 +10,7 @@ FOLDER = os.environ['TEST_FOLDER']
 SERVER = os.environ['TEST_SERVER']
 DOTNET = os.environ['TEST_DOTNET']
 UDP = os.environ.get('TEST_LINK') == 'udp'
-WEB, RIG = 18080, 14532
+WEB, RIG, RAW = 18080, 14532, 14534
 BASE = 'http://127.0.0.1:%d' % WEB
 
 tone = b''.join(struct.pack('<hh', v, v) for v in (int(8000 * math.sin(2 * math.pi * i / 48)) for i in range(240)))
@@ -39,7 +39,7 @@ def start_server(max_seconds=6, **extra):
     env.update(DOTNET_ROOT=os.path.dirname(os.path.realpath(DOTNET)), LD_PRELOAD=FOLDER + '/shim.so',
                ALSA_CONFIG_PATH=FOLDER + '/asound.conf',
                SCULAN101_CAT_PORT=open(FOLDER + '/port').read(), SCULAN101_TX_AUDIO_DEVICE='txfile',
-               SCULAN101_WEB_PORT=str(WEB), SCULAN101_RIGCTL_PORT=str(RIG), SCULAN101_TX_ENABLE='1',
+               SCULAN101_WEB_PORT=str(WEB), SCULAN101_RIGCTL_PORT=str(RIG), SCULAN101_RAW_CAT_PORT=str(RAW), SCULAN101_TX_ENABLE='1',
                SCULAN101_TX_MAX_SECONDS=str(max_seconds), SCULAN101_DATA_FOLDER=FOLDER + '/data')
     env.update(extra)
     server = subprocess.Popen([DOTNET, SERVER + '/ScuLan101.Server.dll'], env=env,

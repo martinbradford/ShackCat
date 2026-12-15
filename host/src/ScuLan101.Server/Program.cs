@@ -11,8 +11,8 @@ namespace ScuLan101.Server;
 /// <summary>
 /// Serves the dashboard, the radio's audio to and from the Windows client, and a Hamlib
 /// rigctl connection for programs such as WSJT-X. Transmit is locked off by default; see
-/// <see cref="TransmitControl"/>. Still to come: the SCU-LAN10 protocol, raw CAT over the
-/// network, and spectrum frames from the Pico 2W.
+/// <see cref="TransmitControl"/>. Raw Yaesu CAT has its own port. Still to come: the SCU-LAN10
+/// protocol, and spectrum frames from the Pico 2W.
 /// </summary>
 internal static class Program
 {
@@ -42,6 +42,7 @@ internal static class Program
         builder.Services.AddHostedService(services => services.GetRequiredService<TransmitControl>());
         builder.Services.AddHostedService(services => services.GetRequiredService<TransmitAudio>());
         builder.Services.AddHostedService<RigctlServer>();
+        builder.Services.AddHostedService<RawCatServer>();
         builder.Services.AddSingleton<UdpAudio>();
         builder.Services.AddHostedService(services => services.GetRequiredService<UdpAudio>());
 

@@ -12,6 +12,8 @@ internal sealed class ClientSettings
     private const string AutomaticName = "SCULAN101_BUFFER_AUTO";
     private const string LinkName = "SCULAN101_AUDIO_LINK";
     private const string SilenceName = "SCULAN101_BUFFER_SILENCE_MS";
+    private const string CatComPortName = "SCULAN101_CAT_COM_PORT";
+    private const string RawCatPortName = "SCULAN101_RAW_CAT_PORT";
     private const string BufferName = "SCULAN101_BUFFER_MS";
 
     public const int MaximumSilenceMs = 10000;
@@ -19,6 +21,12 @@ internal sealed class ClientSettings
     public string Server { get; set; } = "";
     public string OutputDevice { get; set; } = "";
     public string TransmitInput { get; set; } = "";
+    /// <summary>This program's end of a pair of virtual COM ports, or empty.</summary>
+    public string CatComPort { get; set; } = "";
+
+    /// <summary>The Pi's TCP port for raw CAT.</summary>
+    public int RawCatPort { get; init; }
+
     public AudioLink Link { get; set; }
     public int BufferMs { get; set; }
 
@@ -34,6 +42,8 @@ internal sealed class ClientSettings
             Server = Environment.GetEnvironmentVariable(ServerName)?.Trim() ?? "",
             OutputDevice = Environment.GetEnvironmentVariable(OutputName) ?? "",
             TransmitInput = Environment.GetEnvironmentVariable(TransmitInputName) ?? "",
+            CatComPort = Environment.GetEnvironmentVariable(CatComPortName)?.Trim() ?? "",
+            RawCatPort = int.TryParse(Environment.GetEnvironmentVariable(RawCatPortName), out int rawCatPort) ? rawCatPort : 4534,
             Link = string.Equals(Environment.GetEnvironmentVariable(LinkName)?.Trim(), "udp", StringComparison.OrdinalIgnoreCase)
                 ? AudioLink.Udp
                 : AudioLink.Tcp,
@@ -52,6 +62,7 @@ internal sealed class ClientSettings
         SaveOne(ServerName, Server);
         SaveOne(OutputName, OutputDevice);
         SaveOne(TransmitInputName, TransmitInput);
+        SaveOne(CatComPortName, CatComPort);
         SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
         SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
         SaveOne(SilenceName, AcceptedSilenceMs.ToString(System.Globalization.CultureInfo.InvariantCulture));

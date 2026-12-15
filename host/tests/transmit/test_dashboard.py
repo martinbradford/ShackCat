@@ -123,14 +123,14 @@ listener = socket.create_connection(('127.0.0.1', WEB))
 listener.sendall(('GET /audio HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n'
                   'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n').encode())
 time.sleep(.3)
-check('lists the three connections', purposes('127.0.0.1') == ['Radio control (CAT)', 'Receive audio', 'Transmit audio'],
+check('lists the three connections', purposes('127.0.0.1') == ['Radio control (Hamlib)', 'Receive audio', 'Transmit audio'],
       purposes('127.0.0.1'))
 check('keys', rig.key())
 t = time.time()
 check('receive only', set_level('127.0.0.1', 'ReceiveOnly') == 200)
 time.sleep(.5)
 check('receive only while transmitting: stops', stopped_within(t, .4), edges(t))
-check('loses only its transmit audio', purposes('127.0.0.1') == ['Radio control (CAT)', 'Receive audio'], purposes('127.0.0.1'))
+check('loses only its transmit audio', purposes('127.0.0.1') == ['Radio control (Hamlib)', 'Receive audio'], purposes('127.0.0.1'))
 check('transmit audio refused', Audio().code == '403')
 check('keying refused', rig.refused(), last_event())
 rig.unkey()

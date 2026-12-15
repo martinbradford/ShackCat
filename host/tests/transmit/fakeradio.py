@@ -20,12 +20,14 @@ with open(folder + '/port', 'w') as f:
     f.write(os.ttyname(slave))
 os.close(slave)
 
-state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '0', 'PC': '100',
+state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '0', 'PC': '100', 'FT': '0', 'ST': '0', 'MD1': 'C', 'AG0': '045', 'AN0': '1', 'EX030111': '3', 'KM1': 'CQ TEST',
+         'PS': '1', 'VS': '0', 'KS': '020', 'SH0': '017', 'NA0': '0', 'AC': '000', 'AI': '0', 'VX': '0', 'MX': '0',
          'ID': '0681', 'RM4': '011000', 'RM5': '022000', 'RM6': '033000'}
-LONG_NAMES = ('MD0', 'SM0', 'RM4', 'RM5', 'RM6')
+LONG_NAMES = ('MD0', 'MD1', 'SM0', 'RM4', 'RM5', 'RM6', 'AG0', 'AN0', 'SH0', 'NA0', 'EX030111', 'KM1')
 mode = 'ok'
 previous = 0
 pending = b''
+command_file = open(folder + '/commands.log', 'w', buffering=1)  # every command, for checking what got through
 log_file = open(folder + '/radio.log', 'w', buffering=1)
 
 
@@ -55,8 +57,14 @@ def handle(command):
         return
     name = next((n for n in LONG_NAMES if command.startswith(n)), command[:2])
     value = command[len(name):]
+    if name not in state and name in ('ZZ', 'EX'):
+        os.write(master, b'?;')
+        return
+    if command == 'IF':
+        os.write(master, ('IF001' + state['FA'] + '+000000' + state['MD0'] + '00000;').encode())
+        return
     if value == '':
-        os.write(master, (name + state.get(name, '?') + ';').encode())
+        os.write(master, (name + state[name] + ';' if name in state else '?;').encode())
         return
     if name == 'PC' and mode == 'nopower':
         log('ignored ' + command)
@@ -94,4 +102,5 @@ while True:
         text, pending = pending.split(b';', 1)
         text = text.decode()
         time.sleep(.005 if len(text) <= 3 else 0)  # as slow as the real radio
+        command_file.write(text + '\n')
         handle(text)

@@ -1,0 +1,168 @@
+"""Raw Yaesu CAT: answers go to the program that asked, and nothing gets round the transmit rules."""
+from harness import *
+
+
+class RawCat:
+    """A program using the radio's own CAT language."""
+    def __init__(self):
+        self.socket = socket.create_connection(('127.0.0.1', RAW))
+        self.socket.settimeout(5)
+
+    def ask(self, command):
+        """The answer, or '' if there is none. ID shows when the Pi has dealt with the command."""
+        self.socket.sendall((command + 'ID;').encode())
+        reply = b''
+        while not reply.endswith(b'ID0681;'):
+            reply += self.socket.recv(4096)
+        return reply[:-7].decode()
+
+    def close(self):
+        self.socket.close()
+
+
+def commands_after(action):
+    """What reached the radio while doing something, without the Pi's own polling."""
+    before = os.path.getsize(FOLDER + '/commands.log')
+    action()
+    with open(FOLDER + '/commands.log') as f:
+        f.seek(before)
+        return [c for c in f.read().splitlines() if c not in ('FA', 'FB', 'MD0', 'SM0', 'TX', 'PC', 'ID', 'RM4', 'RM5', 'RM6')]
+
+
+def wait_for_power(on):
+    for _ in range(40):
+        if status()['radio']['radioOn'] == on:
+            return True
+        time.sleep(.25)
+    return False
+
+
+start_radio()
+start_server(60)
+cat = RawCat()
+check('asks', cat.ask('FA;') == 'FA014074000;' and cat.ask('AG0;') == 'AG0045;' and cat.ask('KM1;') == 'KM1CQ TEST;')
+check('ID alone', cat.ask('') == '')
+check('several at once, in order', cat.ask('FA;FB;MD0;') == 'FA014074000;FB006999300;MD0C;')
+check('sets, with no answer', cat.ask('AG0060;') == '' and cat.ask('AG0;') == 'AG0060;')
+check('small letters in the name', cat.ask('fa014075000;') == '' and cat.ask('fa;') == 'FA014075000;')
+check('keeps small letters in a text', cat.ask('KM1cq test;') == '' and cat.ask('KM1;') == 'KM1cq test;')
+cat.ask('FA014074000;')
+check('a command in pieces', [cat.socket.sendall(x) or time.sleep(.1) for x in (b'A', b'G0', b';')] and cat.ask('') == 'AG0060;')
+check('unknown command: refused as the radio does', cat.ask('ZZ1;') == '?;')
+check('the radio itself refuses: passed on', cat.ask('EX010101;') == '?;')
+check('menu item', cat.ask('EX030111;') == 'EX0301113;')
+
+dangerous = ['MX1', 'VX1', 'AC002', 'AC012', 'KY1', 'KY6', 'EN01', 'PB01', 'PB011', 'TX2', 'TX11', 'AI1', 'mx1', ' MX1', '\r\nMX1',
+             'EX0301110', 'EX0301130', 'EX03011800', 'EX0101141', 'EX0201152', 'EX050303', 'EX0503031', 'EX050206', 'EX050207',
+             'M', '', 'FA01407\x004000', 'KM1' + 'X' * 100]
+answers = []
+got = commands_after(lambda: answers.extend(cat.ask(c + ';') for c in dangerous))
+check('could transmit, cut the link or reset: refused', answers == ['?;'] * len(dangerous), [d for d, a in zip(dangerous, answers) if a != '?;'])
+check('and nothing of it reached the radio', got == [], got)
+check('switching those off is allowed', cat.ask('MX0;VX0;AC000;AI0;PB00;') == '' and cat.ask('AI;') == 'AI0;')
+
+# Two programs at once, and Hamlib beside them
+other, rig, mixed = RawCat(), Rig(), []
+
+
+def hammer(program, question, answer):
+    for _ in range(150):
+        if program.ask(question) != answer:
+            mixed.append(question)
+
+
+threads = [threading.Thread(target=hammer, args=x) for x in ((cat, 'FB;', 'FB006999300;'), (other, 'AG0;', 'AG0060;'))]
+t = time.time()
+for x in threads:
+    x.start()
+for _ in range(30):
+    if rig.ask('f') != '14074000':
+        mixed.append('hamlib')
+for x in threads:
+    x.join()
+check('three programs at once: every answer to the right one', not mixed, '%d wrong, %.0f ms each' % (len(mixed), (time.time() - t) * 1000 / 150))
+check('the status kept working', status()['radio']['radioOn'])
+
+# Transmitting
+check('no audio: keying refused', cat.ask('TX1;') == '?;' and not transmitting(), last_event())
+cat.ask('TX0;')
+audio = Audio()
+time.sleep(.6)
+t = time.time()
+check('keys', cat.ask('TX1;') == '' and cat.ask('TX;') == 'TX1;', last_event())
+check('at the power limit', edges(t) and edges(t)[0][1] == 'TX 1 power 005', edges(t))
+check('another program sees it', other.ask('TX;') == 'TX1;' and other.ask('FA;') == 'FA014074000;')
+check('another program cannot key or unkey it', other.ask('TX1;') == '?;' and other.ask('TX0;') == '' and (time.sleep(.9) or transmitting()))
+changes = ['FA007074000', 'MD02', 'AN02', 'BS05', 'ST1', 'FT2', 'SV', 'PC050', 'PS0', 'EX0304010100']
+answers = []
+got = commands_after(lambda: answers.extend(cat.ask(c + ';') for c in changes))
+check('no retuning, mode, antenna or power changes while transmitting', answers == ['?;'] * len(changes)
+      and not [c for c in got if c[:2] in ('FA', 'AN', 'BS', 'SV', 'PS', 'EX') or c in ('ST1', 'FT2', 'MD02', 'PC050')], answers)
+check('volume may change', cat.ask('AG0050;') == '' and cat.ask('AG0;') == 'AG0050;' and transmitting())
+flood = RawCat()
+flood.socket.sendall(b'FB;' * 3000)
+time.sleep(.3)
+t = time.time()
+post('/transmit/stop')
+time.sleep(.3)
+check('a flood from another program: still stops at once', stopped_within(t, .3), edges(t))
+flood.close()
+cat.ask('TX0;')
+audio.close()
+time.sleep(.3)
+audio = Audio()
+time.sleep(.6)
+
+check('keys again', cat.ask('TX1;') == '')
+time.sleep(.5)
+t = time.time()
+x = cat.ask('TX0;FA014080000;FA;')
+check('retuning straight after release waits for the last audio', x == 'FA014080000;' and stopped_within(t, .8), (x, edges(t)))
+cat.ask('FA014074000;')
+check('keys again', cat.ask('TX1;') == '')
+t = time.time()
+cat.close()
+time.sleep(.5)
+check('program disconnects: stops', stopped_within(t, .3), edges(t))
+cat = RawCat()
+
+# Split, with the sub band in another mode
+control('FT=1')
+control('MD1=2')
+check('transmitter on the sub band in USB: refused', cat.ask('TX1;') == '?;', last_event())
+cat.ask('TX0;')
+control('MD1=C')
+check('both bands in data: keys', cat.ask('TX1;') == '', last_event())
+t = time.time()
+control('MD1=2')
+time.sleep(1)
+check('sub band mode changed while transmitting: stops', stopped_within(t, .8), edges(t))
+cat.ask('TX0;')
+control('FT=0')
+
+# Power
+check('switches off, and then nothing answers', cat.socket.sendall(b'PS0;') is None and wait_for_power(False))
+cat.socket.sendall(b'FA;')
+cat.socket.settimeout(1)
+try:
+    silent = cat.socket.recv(10) == b''
+except TimeoutError:
+    silent = True
+check('silent while off', silent)
+cat.socket.settimeout(8)
+cat.socket.sendall(b'PS1;')
+time.sleep(1.3)
+cat.socket.sendall(b'PS1;')
+check('switches on with the manual\'s double command', wait_for_power(True) and cat.ask('FA;') == 'FA014074000;')
+
+# A browser that was tricked into posting here
+web = socket.create_connection(('127.0.0.1', RAW))
+got = commands_after(lambda: web.sendall(b'POST / HTTP/1.1\r\nHost: x;FA007000000;\r\n\r\nFA007000000;') or time.sleep(.5))
+web.settimeout(2)
+try:
+    ended = web.recv(10) == b''
+except ConnectionError:
+    ended = True
+check('hangs up on a web request', ended and 'FA007000000' not in got, got)
+check('the radio was never keyed except as expected', sum('TX 1' in what for _, what in radio_log()) == 4, radio_log())
+finish()

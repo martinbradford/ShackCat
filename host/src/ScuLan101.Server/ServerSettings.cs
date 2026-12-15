@@ -13,6 +13,7 @@ internal sealed class ServerSettings
     public int ListenPort { get; init; }
     public int WebPort { get; init; }
     public int RigctlPort { get; init; }
+    public int RawCatPort { get; init; }
 
     /// <summary>Where the server keeps its own files, such as the dashboard's password.</summary>
     public string DataFolder { get; init; } = "";
@@ -35,6 +36,7 @@ internal sealed class ServerSettings
             ListenPort = ReadInt("SCULAN101_LISTEN_PORT", 0),
             WebPort = ReadInt("SCULAN101_WEB_PORT", 8080),
             RigctlPort = ReadInt("SCULAN101_RIGCTL_PORT", 4532),
+            RawCatPort = ReadInt("SCULAN101_RAW_CAT_PORT", 4534),
             DataFolder = ReadString("SCULAN101_DATA_FOLDER") ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sculan101"),
             TransmitEnabled = ReadString("SCULAN101_TX_ENABLE") == "1",

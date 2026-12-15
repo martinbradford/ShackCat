@@ -8,6 +8,7 @@ Open `http://<the Pi's address>:8080` in a browser on the LAN or over the VPN. I
 | See who is connected, and recent transmissions | Make a computer receive only, or disconnect it |
 | Listen in the browser | Restart the server |
 | Stop a transmission, or lock transmit | Shut down the Pi |
+| Switch the radio off or on (not while it transmits) | |
 
 ## Setting it up
 

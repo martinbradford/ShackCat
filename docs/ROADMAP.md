@@ -49,13 +49,15 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Compare the UDP link with TCP on the shack PC and on the laptop over 5G
 - [ ] Consider Opus compression for slow links, checking FT8 and WSPR decoding
 - [x] Self-tuning audio buffers, receive and transmit, with a fixed option
-- [ ] Raw Yaesu CAT over the network, as the main CAT path: a TCP connection to the Pi, plus a virtual COM port on Windows (needs a virtual COM port driver). Hamlib stays as an option
+- [x] Raw Yaesu CAT over the network, with guarded commands, and a COM port bridge in the Windows client ([cat.md](cat.md#raw-yaesu-cat-over-the-network))
+- [ ] Choose and try a virtual COM port driver on Windows
+- [ ] Morse keying over the network (`KY`), which needs its own transmit checks because it has no audio
 - [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
 - [x] Run as a systemd service; deployment script in `tools/` ([pi-setup.md](pi-setup.md))
 - [x] Web dashboard: status, transmit lock, connected computers, restart and shutdown, with a password ([dashboard.md](dashboard.md))
 - [x] Transmit safety tests against a simulated radio, in `host/tests/transmit`
-- [ ] Next dashboard update: a **Radio off** button, which becomes **Radio on** while the radio is off. The server already has `/power/off` and `/power/on`, and refuses to switch off while transmitting
+- [x] Radio off and on button on the dashboard
 - [ ] User accounts, as on the SCU-LAN10, for friends on the VPN: listen only or transmit ([dashboard.md](dashboard.md#later-user-accounts))
 
 ## Phase 4: Integration

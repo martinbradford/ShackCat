@@ -68,6 +68,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
 | `SCULAN101_WEB_PORT` | `8080` | Port of the dashboard and the audio. The enhanced audio link uses the same number over UDP |
 | `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl" |
+| `SCULAN101_RAW_CAT_PORT` | `4534` | Port for raw Yaesu CAT. The Windows client uses the same variable. See [docs/cat.md](docs/cat.md) |
 | `SCULAN101_DATA_FOLDER` | `~/.local/share/sculan101` | Where the server keeps the dashboard's password |
 | `SCULAN101_TX_ENABLE` | (locked) | `1` starts with transmit unlocked. Anything else starts locked. The dashboard can change it while the server runs. Read [docs/transmit.md](docs/transmit.md) first |
 | `SCULAN101_TX_MAX_WATTS` | `5` | Highest power setting allowed while transmitting, 5 to 100. The radio's setting is lowered to this before keying |
@@ -84,6 +85,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_AUDIO_LINK` | `tcp` | How the client carries audio: `tcp` for the original link or `udp` for the enhanced one. Set by the client's **Audio link** box |
 | `SCULAN101_BUFFER_SILENCE_MS` | `500` | Silence the automatic buffer may allow in 10 minutes, in milliseconds, from 0 to 10000. More gives a smaller buffer |
 | `SCULAN101_BUFFER_AUTO` | `1` | `1` lets the buffer choose its own size, starting from `SCULAN101_BUFFER_MS`. `0` keeps that size |
+| `SCULAN101_CAT_COM_PORT` | (none) | The client's end of a pair of virtual COM ports |
 | `SCULAN101_TX_INPUT_DEVICE` | (none) | Name of the sound input to send as transmit audio, normally a virtual cable |
 
 ## Coding conventions

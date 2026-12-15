@@ -1,9 +1,10 @@
 # CAT command stream
 
-Status: read-only queries confirmed on the FTdx101D over USB (2026-12-13).
+Status: frequency, mode, transmit and power control confirmed on the FTdx101D. Raw CAT over the network tested against a simulated radio (2026-12-15).
 
 ## Sources
 
+- Yaesu's *CAT Operation Reference Manual* for the FTDX101MP/D, edition 1912-D.
 - Measurements on Martin's FTdx101D connected to the Pi 4B.
 
 ## Findings
@@ -15,9 +16,51 @@ Status: read-only queries confirmed on the FTdx101D over USB (2026-12-13).
 - The serial ports and sound card stay visible with the radio switched off. Detect "radio off" by CAT going unanswered, not by the devices disappearing.
 - Changing mode from USB to DATA-U moved the VFO A reading from 14.074050 to 14.074750 MHz (+700 Hz), and back again on return to USB. A client that sets both should set the mode first, then the frequency.
 
-## Direction
+## Raw Yaesu CAT over the network
 
-Raw Yaesu CAT is to be the main way programs control the radio, at Martin's request; Hamlib stays as an option. Talking to the radio already uses raw CAT (`CatLink`); Hamlib's protocol is only used between WSJT-X and the Pi. Raw access must still block transmit commands until transmit has been tested, and must keep replies to different programs apart.
+`RawCatServer` gives each program what looks like the radio's own CAT port, at TCP port `SCULAN101_RAW_CAT_PORT` (default 4534). It carries the radio's whole command set except for the commands below, and each answer goes only to the program that asked. Hamlib's simpler protocol stays as an option, on port 4532.
+
+There are two ways to use it:
+
+- **A program that can open a network connection:** give it `<Pi address>:4534`. Hamlib 4.6.2's own FTdx101D driver (model 1040) works this way against the simulated radio.
+- **A program that needs a COM port:** see [Virtual COM port](#virtual-com-port).
+
+### Rules
+
+`CatCommand` decides on every command. Anything that isn't in Yaesu's CAT manual (1912-D) is refused. A refused command gets `?;`, the radio's own answer to a command it doesn't accept, and the log names it.
+
+| Command | What happens |
+|---|---|
+| `TX1` | Goes through every check in [transmit.md](transmit.md), so it needs the lock off, live transmit audio from the same computer and a data mode |
+| `MX1`, `VX1`, `AC002`, `KY`, `EN`, `PB` | Refused: MOX, VOX, tuner start, and playing stored Morse, data or voice messages all transmit without those checks |
+| `EX` for CAT rate, time-out and RTS | Refused: they could cut the Pi off from the radio |
+| `EX` for RPTT select and PC keying | Refused: they could let a serial line key the radio |
+| `EX` for the transmit time-out timer | Refused: it's the last protection if the Pi fails |
+| `EX05...` | Refused, even to read: resets, SD card format and firmware update |
+| `AI1` | Refused: unasked-for reports would mix with other programs' answers. Programs must ask instead |
+| `PS0`, `PS1` | Switch the radio off and on, with the same checks as the dashboard |
+| Other settings, while transmitting | Refused if they could change the frequency, mode, antenna or band, or raise the power over the limit |
+
+Menu numbers come from the 1912-D manual. Check them against the radio after a firmware update.
+
+There is no login: anyone on the LAN can control the radio. Don't expose the port to the internet.
+
+## Virtual COM port
+
+The Windows client can join a COM port to the Pi. It needs a **pair** of linked virtual COM ports from a separate driver: the client holds one, and the radio program opens the other.
+
+1. Install a virtual COM port driver and make a pair, for example COM20 and COM21.
+2. In the client, choose one of them as **CAT COM port**. It works while the client is open, even with the audio stopped.
+3. In the radio program, choose the radio **FTdx101D** and the other COM port. Any speed works. Set PTT to **CAT**, not RTS or DTR.
+
+### Which driver
+
+Since April 2026, Windows 11 (24H2 and later) is [withdrawing trust](https://support.microsoft.com/en-US/Windows/Hardware/Drivers/the-windows-driver-policy) from drivers signed the old way. That affects **com0com**, the usual free choice: it may load at first and be blocked later. Choices found on 2026-12-15, none of them tried here yet:
+
+| Driver | For | Against |
+|---|---|---|
+| [HHD Free Virtual Serial Ports](https://freevirtualserialports.com/) | Established company, free for home use, supports Windows 11, not a kernel driver | The free version's ports may need making again after a restart |
+| [SerialLoom](https://www.serialloom.com/) | Free and open source, uses Windows' own serial driver. Can also connect a COM port to the Pi by itself, without the client | New project by one developer, with an unsigned installer |
 
 ## Network CAT for WSJT-X
 

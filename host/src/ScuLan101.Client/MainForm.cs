@@ -14,6 +14,7 @@ internal sealed class MainForm : Form
 {
     private const string DefaultOutput = "Windows default output";
     private const string NoInput = "Not chosen";
+    private const string NoComPort = "Not used";
     private const int SoundCardMs = 20;
 
     // Where the automatic buffer starts after changing the link, since the old size no longer applies.
@@ -32,6 +33,9 @@ internal sealed class MainForm : Form
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
     private readonly Button _stopTransmit = new() { Text = "Stop transmitting", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly Button _power = new() { Text = "Radio on/off", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
+    private readonly ComboBox _comPort = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Label _cat = new() { Text = "Off", AutoSize = true };
+    private readonly System.Windows.Forms.Timer _catTimer = new() { Interval = 500 };
     private readonly Label _transmit = new() { Text = "Off", AutoSize = true };
     private readonly Label _frequency = new() { Text = "--", AutoSize = true };
     private readonly Label _radio = new() { Text = "Stopped", AutoSize = true };
@@ -53,6 +57,8 @@ internal sealed class MainForm : Form
     private AudioSender? _sender;
     private CancellationTokenSource? _stopSending;
     private CancellationTokenSource? _stop;
+    private CatBridge? _bridge;
+    private CancellationTokenSource? _stopBridge;
     private DateTime _startedUtc;
     private bool _askingStatus;
     private string? _powerNote;
@@ -93,12 +99,15 @@ internal sealed class MainForm : Form
         AddRow(table, "Send from", _input);
         AddRow(table, "", _send);
         AddRow(table, "Transmit", _transmit);
+        AddRow(table, "CAT COM port", _comPort);
+        AddRow(table, "CAT", _cat);
         AddRow(table, "", buttons);
         Controls.Add(table);
 
         _server.Width = 340;
         _output.Width = 340;
         _input.Width = 340;
+        _comPort.Width = 340;
         _linkChoice.Width = 340;
         _linkChoice.Items.AddRange(["Original (TCP)", "Enhanced (UDP, repeats each block)"]);
         _linkChoice.SelectedIndex = (int)_settings.Link;
@@ -112,6 +121,7 @@ internal sealed class MainForm : Form
         _channel.SelectedIndex = 0;
         LoadOutputs();
         LoadInputs();
+        LoadComPorts();
 
         _start.Click += (_, _) => StartOrStop();
         _reset.Click += (_, _) => ResetCounts();
@@ -123,6 +133,11 @@ internal sealed class MainForm : Form
         _output.DropDown += (_, _) => LoadOutputs();
         _input.DropDown += (_, _) => LoadInputs();
         _input.SelectionChangeCommitted += (_, _) => SaveInput();
+        _comPort.DropDown += (_, _) => LoadComPorts();
+        _comPort.SelectionChangeCommitted += (_, _) => SaveComPort();
+        _catTimer.Tick += (_, _) => _cat.Text = _bridge?.State ?? "Off";
+        _catTimer.Start();
+        Shown += (_, _) => StartBridge();
         _send.CheckedChanged += (_, _) => StartOrStopSending();
         _power.Click += async (_, _) => await ChangePowerAsync();
         _stopTransmit.Click += async (_, _) => await StopTransmittingAsync();
@@ -131,6 +146,7 @@ internal sealed class MainForm : Form
         {
             SaveBuffer();
             StopAudio("Stopped");
+            _stopBridge?.Cancel();
         };
     }
 
@@ -139,6 +155,7 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _timer.Dispose();
+            _catTimer.Dispose();
             _http.Dispose();
             _powerHttp.Dispose();
         }
@@ -189,6 +206,50 @@ internal sealed class MainForm : Form
         }
 
         _input.SelectedIndex = Math.Max(0, _input.Items.IndexOf(wanted));
+    }
+
+    private void LoadComPorts()
+    {
+        string wanted = _comPort.SelectedItem as string ?? _settings.CatComPort;
+        _comPort.Items.Clear();
+        _comPort.Items.Add(NoComPort);
+        foreach (string name in System.IO.Ports.SerialPort.GetPortNames().Distinct().Order(StringComparer.OrdinalIgnoreCase))
+        {
+            _comPort.Items.Add(name);
+        }
+
+        // Keep the chosen port even while its driver isn't running.
+        if (wanted.Length > 0 && !_comPort.Items.Contains(wanted))
+        {
+            _comPort.Items.Add(wanted);
+        }
+
+        _comPort.SelectedIndex = Math.Max(0, _comPort.Items.IndexOf(wanted));
+    }
+
+    private void SaveComPort()
+    {
+        _settings.CatComPort = _comPort.SelectedIndex > 0 ? (string)_comPort.SelectedItem! : "";
+        _settings.Save();
+        StartBridge();
+    }
+
+    /// <summary>Joins the chosen COM port to the Pi, whether or not the audio is running.</summary>
+    private void StartBridge()
+    {
+        _stopBridge?.Cancel();
+        _stopBridge = null;
+        _bridge = null;
+        if (_settings.CatComPort.Length == 0 || !TryReadServer(_server.Text, out string server))
+        {
+            return;
+        }
+
+        CatBridge bridge = new(_settings.CatComPort, new Uri($"http://{server}/").Host, _settings.RawCatPort);
+        _bridge = bridge;
+        _stopBridge = new CancellationTokenSource();
+        CancellationToken token = _stopBridge.Token;
+        _ = Task.Run(() => bridge.RunAsync(token));
     }
 
     private static MMDevice? FindInput(string name)
@@ -420,7 +481,12 @@ internal sealed class MainForm : Form
         }
 
         _server.Text = server;
-        _settings.Server = server;
+        if (_settings.Server != server || _bridge is null)
+        {
+            _settings.Server = server;
+            StartBridge();
+        }
+
         _settings.OutputDevice = (string)_output.SelectedItem!;
         _settings.BufferMs = (int)_bufferMs.Value;
         _settings.AutomaticBuffer = _automatic.Checked;

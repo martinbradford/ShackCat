@@ -128,7 +128,8 @@ internal sealed class ClientList
     {
         public const string Listening = "Receive audio";
         public const string TransmitAudio = "Transmit audio";
-        public const string Cat = "Radio control (CAT)";
+        public const string Cat = "Radio control (Hamlib)";
+        public const string RawCat = "Radio control (Yaesu CAT)";
 
         private readonly ClientList _owner;
         private readonly CancellationTokenSource _stop;

@@ -71,6 +71,8 @@ internal sealed class TransmitControl : BackgroundService
     /// <summary>The master lock. Every restart puts it back to the setting.</summary>
     public bool Enabled => _enabled;
 
+    public int MaximumWatts => _maximumWatts;
+
     /// <summary>How much audio is still waiting to be played, so a release can let it finish.</summary>
     public Func<TimeSpan>? AudioWaiting { get; set; }
 
@@ -264,6 +266,18 @@ internal sealed class TransmitControl : BackgroundService
 
             Lock(reason);
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Does something that mustn't happen during a transmission. Returns null, without doing
+    /// it, while the radio is keyed from here, and nothing can key it meanwhile.
+    /// </summary>
+    public string? WhileIdle(Func<string> action)
+    {
+        lock (_lock)
+        {
+            return _keyed || _mustUnkey ? null : action();
         }
     }
 

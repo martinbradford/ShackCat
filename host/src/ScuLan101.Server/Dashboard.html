@@ -53,6 +53,7 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
     <p id="radio">Connecting…</p>
     <p class="soft">VFO B <span id="vfoB">--</span></p>
     <div id="meters"></div>
+    <div class="row"><button id="power" disabled>Radio off</button><span id="powerNote" class="soft" role="status"></span></div>
   </section>
   <section id="tx" aria-labelledby="h-tx">
     <h2 id="h-tx">Transmit</h2>
@@ -108,6 +109,7 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
 <script>
 const $ = id => document.getElementById(id);
 const mhz = f => (f / 1e6).toFixed(6) + ' MHz';
+let radioOn = false, switching = null;
 let dash = null, offlineNote = null;
 
 function el(tag, text, className) {
@@ -202,6 +204,9 @@ function showStatus(s) {
   $('radio').textContent = r.radioOn ? `${r.mode}, ${r.transmitting ? 'transmitting' : 'receiving'}, set to ${r.powerWatts} W`
     : 'Switched off, or not answering';
   $('radio').className = r.radioOn ? '' : 'warn';
+  radioOn = r.radioOn;
+  if (!switching) { $('power').textContent = radioOn ? 'Radio off' : 'Radio on'; $('power').disabled = r.transmitting; }
+  else if (radioOn === switching.on) { switching = null; $('powerNote').textContent = ''; }
   setMeters(r.meters ? [['Power', r.meters.power], ['ALC', r.meters.alc], ['SWR', r.meters.swr]] : [['Signal', r.meter]]);
 
   const on = t.keyed || r.transmitting;
@@ -306,6 +311,16 @@ async function poll() {
 async function pollDash() { await refresh(); setTimeout(pollDash, 2000); }
 
 $('stop').onclick = async () => { const r = await send('/transmit/stop'); if (!r.ok) tell('Not stopped', r.text); };
+$('power').onclick = async () => {
+  const on = !radioOn;
+  if (!on && !await ask('Switch the radio off?', 'Everyone using it loses the radio until it is switched on again.', 'Radio off')) return;
+  const mine = switching = { on };
+  $('power').disabled = true; $('powerNote').textContent = on ? 'Switching on, this takes a few seconds…' : 'Switching off…';
+  const r = await send(on ? '/power/on' : '/power/off');
+  const giveUp = text => { if (switching === mine) { switching = null; $('powerNote').textContent = text; } };
+  if (!r.ok) giveUp(r.code === 403 ? 'This computer isn\'t allowed to do that.' : `Not switched: ${r.text}.`);
+  else setTimeout(() => giveUp(on ? 'The radio hasn\'t answered: check that it has mains power.' : 'The radio is still answering.'), 20000);
+};
 $('lock').onclick = async () => {
   if ($('lock').dataset.unlock) {
     if (await ask('Unlock transmit?', 'Connected computers can then transmit, until you lock it again or the server restarts. Check the antenna or dummy load first.', 'Unlock'))
