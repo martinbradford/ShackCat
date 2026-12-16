@@ -30,6 +30,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Edge counting with PWM slices (checked on DATA1 at 100,000 a second; the 2 MHz clock waits for the radio)
 - [x] Self-test: a second state machine plays the radio, compare byte for byte. One hour on 2026-12-16: 89,999 frames, none missing, no wrong bytes
 - [x] Read the Pico on the Pi with `YaesuAccScope` 0.4.1: frames and status
+- [ ] Finished unit: hardware UART to the Pi in place of USB (GP16 to GP19 kept free for it)
 - [ ] Live test on the radio; confirm falling-edge sampling; 12-hour soak
 
 ## Phase 3: Pi 4B server

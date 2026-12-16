@@ -6,6 +6,6 @@
 
 ## Open decisions
 
-- Pico to Pi link: USB CDC, UART or Wi-Fi.
+- Pico to Pi link: USB CDC during development, a hardware UART in the finished unit. See [pico-capture-design.md](pico-capture-design.md).
 - One server process, or separate processes per stream.
 - Audio codec and sample rate on the network side (match SCU-LAN10).

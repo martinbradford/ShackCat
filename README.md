@@ -5,7 +5,7 @@ A home-grown replacement for the Yaesu SCU-LAN10 network interface, built for th
 ## Architecture
 
 ```
-FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB/UART/Wi-Fi TBD)──┐
+FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB, later UART)─────┐
 FTdx101D ──USB (CAT + audio)───────────────────────────────►  Pi 4B ──LAN──► Clients (e.g. 101Cats)
 ```
 

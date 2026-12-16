@@ -120,6 +120,32 @@ Once a second the radio sends `alive` and a zero byte on pin 12, and it streams 
 
 CLOCK, DATA2 and DATA1 are plain inputs with no pulls. CS alone has the Pico's weak pull-up, so that noise on an unconnected input isn't taken for frames.
 
+## Link to the Pi: USB now, UART in the finished unit
+
+Martin's decision (2026-12-16): develop over USB, and move to a hardware UART for the finished product, which needs no USB cable between the two boards. Nothing below for the UART is built or tested yet.
+
+The load is 25 frames x 4104 bytes = 102,600 bytes/s. At 8N1 that needs 1.03 Mbaud, so 2 Mbaud leaves about half spare.
+
+| Signal | Pico (UART0) | Pi 4B (PL011) |
+|---|---|---|
+| Pico to Pi data | GP16 TX | GPIO15 RXD |
+| Pi to Pico data | GP17 RX | GPIO14 TXD |
+| Pi ready to receive | GP18 CTS | GPIO17 RTS |
+| Pico ready to receive | GP19 RTS | GPIO16 CTS |
+| Ground | GND | GND |
+
+**Keep GP16 to GP19 free** when wiring the ACC socket. UART0's other pins won't do: GP3 is CLOCK. Both boards use 3.3 V logic.
+
+What changes with the link, and what doesn't:
+
+- Unchanged: the capture, the packets and everything from the server's decoded frames to the viewers.
+- Firmware: packets leave through `send_packet()` only. USB has its own buffer for three frames; the UART needs one, sent by DMA.
+- Errors: USB checks and repeats its data, a UART doesn't. Packets need a CRC, which Colin's format lacks, so it would be a new packet version, or a trailer that the Pi checks and removes.
+- Server: the port is opened in `SpectrumLink.ReadAsync()` only. `AccSerialReader` opens ports at a fixed 115200 baud, which USB ignores and a UART doesn't, so for the UART the server opens the port itself and feeds the library's `AccPacketReader`.
+- Heartbeat link: it's now on while USB is up. Over a UART the Pico needs another sign that the Pi is there, such as the Pi's RTS or a regular message.
+- Power and flashing both come through USB today. The finished unit needs 5 V to the Pico's VSYS, and a way to update the firmware: the Pico's debug (SWD) pins from the Pi, or an accessible USB socket. **Don't power VSYS from the Pi while USB is connected** without the diode shown in the Pico 2 W datasheet.
+- Pi: GPIO14 and 15 aren't set up as a serial port. Its fast UART (PL011) serves Bluetooth by default, so it needs `dtoverlay=disable-bt`, flow control turned on, and the serial console taken off it.
+
 ## Output: Colin's packet format over USB CDC
 
 TinyUSB CDC (Pico SDK) on the Pico's USB port, which also powers it from the Pi. Full-speed USB (12 Mbit/s) easily carries 102 KB/s.
