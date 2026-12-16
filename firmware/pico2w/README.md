@@ -20,7 +20,26 @@ cmake --build build-pico
 
 Copy `build/scu_lan101_pico.uf2` to the Pico in BOOTSEL mode.
 
+On Linux the same commands work, with `cmake`, `arm-none-eabi-gcc` (with newlib and libstdc++) and the Pico SDK installed. `picotool load -f -v -x build/scu_lan101_pico.uf2` flashes a Pico that is already running this firmware, without the BOOTSEL button.
+
+## The two firmwares
+
+| File | Use |
+|---|---|
+| `scu_lan101_pico.uf2` | The firmware: captures the radio's scope frames and sends them over USB |
+| `scu_lan101_selftest.uf2` | The same capture, fed by a simulated radio inside the Pico. **It drives the ACC pins (GP3, GP5, GP7): never run it on a Pico wired to the radio** |
+
+Check either from the Pi, from the repository root (the port is `SCULAN101_PICO_PORT`, or `/dev/ttyACM0`):
+
+```
+python3 tools/check_pico_capture.py                   # frames, gaps, status text
+python3 tools/check_pico_capture.py --self-test       # and every byte, with the self-test firmware
+```
+
+The LED is steady with no frames, and changes once a second while they arrive.
+
+The design is in [docs/pico-capture-design.md](../../docs/pico-capture-design.md). The packet format, commands and status text are ported from Colin MM5AGM's [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) (GPL-3.0).
+
 ## Open questions
 
-- Electrical level and signalling of the ACC spectrum output (see `docs/acc-spectrum-interface.md`).
-- Link to the Pi 4B: USB CDC, UART or Wi-Fi.
+- Whether the FTdx101D's levels and frame layout match Colin's FTdx101MP.

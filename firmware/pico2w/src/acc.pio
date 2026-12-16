@@ -1,0 +1,53 @@
+; SCU-LAN101 Pico firmware: PIO programs for the ACC spectrum signals.
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; CS is GP5 and CLOCK is GP3 here and in acc_pins.h: keep the two in step.
+
+.define CLK_GPIO 3
+.define CS_GPIO 5
+
+; Capture, sampling DATA2 as CLOCK falls. This is the right one for the radio:
+; in Colin MM5AGM's scope traces DATA2 changes within about 10 ns of CLOCK
+; rising, and is steady for about 250 ns either side of it falling. It equals
+; SPI mode 2 in his firmware.
+; The frame's end isn't handled here: the CS interrupt restarts the program.
+.program acc_capture_falling
+    wait 1 gpio CS_GPIO     ; never start part-way through a frame
+    wait 0 gpio CS_GPIO
+.wrap_target
+    wait 1 gpio CLK_GPIO
+    wait 0 gpio CLK_GPIO
+    in pins, 1              ; autopush every 8 bits
+.wrap
+
+; The same, sampling as CLOCK rises (SPI mode 3 in Colin's firmware). Kept for
+; bench checks; expect flipped bits from the radio.
+.program acc_capture_rising
+    wait 1 gpio CS_GPIO
+    wait 0 gpio CS_GPIO
+.wrap_target
+    wait 0 gpio CLK_GPIO
+    wait 1 gpio CLK_GPIO
+    in pins, 1
+.wrap
+
+; Self-test only: play the radio's part, with its timing. 4 cycles a bit, so
+; run it at 4 x 1.97 MHz. The first word from the FIFO is the frame's length in
+; bytes, less one; then the data, most significant bit first. DATA2 changes as
+; CLOCK rises and CLOCK rests low between bytes, as on the radio.
+.program acc_source
+.side_set 1                 ; CLOCK
+.wrap_target
+    out x, 32           side 0
+    set pins, 0         side 0 [15]     ; CS low, about 4 us before the first clock
+    nop                 side 0 [14]
+byteloop:
+    set y, 7            side 0
+bitloop:
+    out pins, 1         side 1 [1]
+    jmp y-- bitloop     side 0 [1]
+    nop                 side 0 [15]     ; 71 cycles a byte: 9.0 us
+    nop                 side 0 [15]
+    jmp x-- byteloop    side 0 [5]
+    set pins, 1         side 0          ; CS high
+.wrap

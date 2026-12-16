@@ -23,10 +23,12 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Firmware builds for Pico 1 (RP2040) as well as Pico 2W, via `PICO_BOARD`
 - [ ] Martin: check levels and timings on the FTdx101D with a scope
 - [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, 470 ohm series, heartbeat link 11-12
-- [ ] PIO + DMA capture with CS-rise frame end and triple buffering
-- [ ] USB CDC output: packets, status text, `2`/`3`/`i` commands
-- [ ] Edge counting with PWM slices
-- [ ] Self-test: replay Colin's captures through a second state machine, compare byte for byte
+- [x] Pico 2W connected to the Pi 4B and flashed; the Pi builds the firmware too
+- [ ] PIO + DMA capture with CS-rise frame end and triple buffering: written, not yet run
+- [ ] USB CDC output: packets, status text, `2`/`3`/`i` commands: written, not yet run
+- [ ] Edge counting with PWM slices: written, needs real signals to check
+- [ ] Self-test: a second state machine plays the radio, compare byte for byte: written, not yet run
+- [ ] Read the Pico on the Pi with `YaesuAccScope`
 - [ ] Live test on the radio; settle the sampling edge; 12-hour soak
 
 ## Phase 3: Pi 4B server

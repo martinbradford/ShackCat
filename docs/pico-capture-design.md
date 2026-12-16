@@ -39,9 +39,16 @@ At 125 MHz a 250 ns clock half-cycle is still ~31 PIO cycles, so capture timing 
 - All lines are 3.3 V logic on the MP.
 - Throughput: 25 × 4096 = 102,400 bytes/s, about 819,200 clock edges/s.
 
-### Sampling edge: to confirm on the bench
+### Sampling edge: falling
 
-Colin's sources differ on the sampling edge. The scope-trace write-up decodes the first bytes "on the rising clock edges, MSB first". The firmware uses ESP32 SPI mode 2 and notes that mode 3 flips bits because the radio changes DATA2 on the edge mode 3 samples on. ESP32 slave timing quirks may explain the difference. PIO makes this a one-instruction change, so the firmware will support both, selected at runtime with Colin's existing `2` / `3` commands, and the bench test settles the default (start with rising, per the traces).
+DATA2 changes as CLOCK rises, so the firmware samples as CLOCK falls (Colin's SPI mode 2). Measured from the samples behind his scope traces (`captures/scope/`, the two "first-bytes" sets of 2026-11-13, 40 clock edges each):
+
+| Edge | Distance to the nearest DATA2 change |
+|---|---|
+| CLOCK falling | at least 244 ns |
+| CLOCK rising | often only 4 to 12 ns |
+
+His trace write-up reads the bytes "on the rising clock edges", which gives the same bits on a clean trace because the old or new level is easy to pick out by eye, but leaves a receiver no margin. That fits his finding that mode 3 flips bits. Rising stays selectable with the `3` command, for bench checks.
 
 ## Wiring
 
@@ -63,20 +70,20 @@ Colin's sources differ on the sampling edge. The scope-trace write-up decodes th
 
 The RP2350's hardware SPI (PL022) in slave mode expects CS to toggle between frames of 4 to 16 bits, so it can't take one 4096-byte transfer under a single CS low. A PIO state machine can.
 
-PIO program (one state machine, autopush at 8 bits, shift left so MSB comes first, input pins based at DATA2, `jmp pin` set to CS):
+PIO program (one state machine, autopush at 8 bits, shift left so MSB comes first, input pins based at DATA2):
 
 ```
-.program acc_capture
-start:
-    wait 0 gpio CS          ; wait for the frame to begin
-bitloop:
-    wait 0 gpio CLK         ; for rising-edge sampling: wait low, then high
+.program acc_capture_falling
+    wait 1 gpio CS          ; never start part-way through a frame
+    wait 0 gpio CS
+.wrap_target
     wait 1 gpio CLK
+    wait 0 gpio CLK
     in pins, 1              ; sample DATA2; autopush every 8 bits
-    jmp bitloop
+.wrap
 ```
 
-(For falling-edge sampling the two `wait`s swap. The program is chosen at start-up, or patched in instruction memory, from the saved mode.)
+(For rising-edge sampling the two CLOCK `wait`s swap. The program is chosen at start-up from the saved mode. Both are in `firmware/pico2w/src/acc.pio`.)
 
 - PIO clock: full system clock (150 MHz on RP2350, 125 MHz on RP2040). A clock half-cycle is ~250 ns, i.e. ~37 or ~31 PIO cycles, so the 2-cycle input synchroniser and wait latency are well inside the margin.
 - DMA: one channel, paced by the state machine's RX DREQ, 8-bit transfers from the RX FIFO into the current frame buffer, transfer count = buffer size (8192 bytes, twice a frame, as Colin does, so a longer frame shows as longer rather than cut).
@@ -95,6 +102,10 @@ bitloop:
 
 - Three 8 KB frame buffers in a ring: one filling, one being sent, one spare. 24 KB of the RP2350's 520 KB SRAM.
 - If no buffer is free when CS rises (the Pi isn't reading), drop the new frame, increment "not sent", and still consume a sequence number so the Pi sees the gap. This matches Colin's "whole packet or nothing" rule.
+
+## Pulls
+
+CLOCK, DATA2 and DATA1 are plain inputs with no pulls. CS alone has the Pico's weak pull-up, so that noise on an unconnected input isn't taken for frames.
 
 ## Output: Colin's packet format over USB CDC
 
@@ -132,15 +143,14 @@ Packet = 8-byte header + payload:
 
 ## Bench test plan
 
-1. **Self-test with a synthetic source.** A second PIO state machine on the same Pico (or a second Pico) replays a frame file from Colin's `captures/` as CS/CLOCK/DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, looped back to the capture pins with jumpers. The Pi (or a PC) checks every received frame against the file byte for byte, for both sampling edges. Run for an hour: zero gaps in the sequence, zero mismatches.
+1. **Self-test with a synthetic source.** The `scu_lan101_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. This build can't count edges, because the simulated radio takes the pins from the PWM counters.
 2. **Library check.** On the Pi, read the Pico with `YaesuAccScope` (`AccSerialReader` on `/dev/ttyACM0`) and confirm frames decode: Main row, VFO, span.
 3. **Radio levels.** Martin checks CS, CLOCK, DATA2, DATA1 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock.
-4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; settle the default sampling edge.
+4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; confirm falling-edge sampling.
 5. **Soak.** 12 hours on the radio with the Pi reading: no gaps, no cut-short frames.
 
 ## Open questions
 
-- Sampling edge default (rising per traces, vs Colin's firmware's mode 2).
 - Whether the 101D's frame layout matches the MP's byte for byte.
 - What the radio sends while transmitting (unknown in Colin's notes).
 - PID allocation for release.
