@@ -136,6 +136,7 @@ Packet = 8-byte header + payload:
 
 - Write a packet only if the CDC TX FIFO has room for all of it; otherwise drop it whole and count it.
 - Status text every 5 s and on `i`, starting `ACC pipe: version x.y.z, SPI mode n, frames …, bytes …, cut short …, not sent …, DATA1 n, up n s, edges/s CS n CLOCK n DATA2 n DATA1 n`, the same fields as Colin's version 2 so his parsers keep working. (Wi-Fi fields from his version 3 are omitted: the Pico 2W's radio is unused for now.)
+- A command counts only with 0.1 s of silence either side. When Linux opens a serial port it echoes what it receives until the program turns echo off, so the Pico's own frames come back to it; without this rule the `2`s and `3`s in them restarted it (found on 2026-12-16).
 - Commands, one byte each: `2` / `3` select the sampling edge (saved in flash, then restart, mirroring Colin's SPI mode command); `i` sends status; others ignored.
 - USB IDs: don't reuse Espressif's 303A:1001. Use Raspberry Pi's VID (2E8A) with the Pico SDK's default CDC PID for development, and apply for a free PID from Raspberry Pi or pid.codes before release. Check whether `YaesuAccScope` finds the board by VID/PID; if so, on the Pi we pass the port explicitly (`SCULAN101_PICO_PORT`, e.g. `/dev/ttyACM0`) or add a udev symlink.
 

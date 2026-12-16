@@ -14,7 +14,6 @@ import os
 import select
 import struct
 import sys
-import termios
 import time
 import tty
 
@@ -43,7 +42,12 @@ def main():
 
     port = os.open(args.port, os.O_RDWR | os.O_NOCTTY)
     tty.setraw(port)
-    termios.tcflush(port, termios.TCIFLUSH)
+    # While nobody reads, the Pico fills its USB buffer with whole packets and
+    # drops the rest. Read past those old ones, so that gap isn't counted.
+    end = time.monotonic() + 1
+    while time.monotonic() < end:
+        if select.select([port], [], [], 0.1)[0]:
+            os.read(port, 65536)
 
     data = bytearray()
     frames = gaps = stray = bad_frames = bad_bytes = wrong_length = skipped = 0

@@ -13,7 +13,7 @@
 //   type 'T': status text, ASCII
 //   flags bit 0: the frame filled the buffer, so it may have been cut short
 //
-// Commands from the Pi, one byte each:
+// Commands from the Pi, one byte each, with 0.1 s of silence either side:
 //   '2' or '3'  sample DATA2 as CLOCK falls (2, right for the radio) or rises
 //               (3), saved in flash, then restart
 //   'i'         send a status text packet
@@ -46,6 +46,7 @@
 
 #define FW_VERSION "0.1.0"
 #define WATCHDOG_MS 2000
+#define COMMAND_QUIET_MS 100
 
 static uint8_t spi_mode = 2;
 static uint16_t seq;
@@ -150,27 +151,44 @@ static void send_status(void)
     send_text(s);
 }
 
-static void handle_commands(void)
+static void run_command(int c)
 {
+    if (c == 'i')
+    {
+        send_status();
+    }
+    else if (c == '2' || c == '3')
+    {
+        char s[64];
+        bool saved = save_mode((uint8_t)(c - '0'));
+        snprintf(s, sizeof s, saved ? "ACC pipe: SPI mode %c saved, restarting"
+                                    : "ACC pipe: SPI mode %c could not be saved", c);
+        send_text(s);
+        if (!saved) return;
+        sleep_ms(200);      // let the text out
+        watchdog_reboot(0, 0, 0);
+        while (true) tight_loop_contents();
+    }
+}
+
+// A command counts only on its own, with silence either side. When Linux opens
+// the port it echoes what it receives until the program turns that off, so our
+// own frames can come back to us, '2's and '3's among them.
+static void handle_commands(uint32_t now)
+{
+    static uint32_t last_ms;    // when the last byte came
+    static int waiting = -1;    // a byte that had silence before it
     int c;
     while ((c = getchar_timeout_us(0)) >= 0)
     {
-        if (c == 'i')
-        {
-            send_status();
-        }
-        else if (c == '2' || c == '3')
-        {
-            char s[64];
-            bool saved = save_mode((uint8_t)(c - '0'));
-            snprintf(s, sizeof s, saved ? "ACC pipe: SPI mode %c saved, restarting"
-                                        : "ACC pipe: SPI mode %c could not be saved", c);
-            send_text(s);
-            if (!saved) continue;
-            sleep_ms(200);      // let the text out
-            watchdog_reboot(0, 0, 0);
-            while (true) tight_loop_contents();
-        }
+        waiting = waiting < 0 && now - last_ms >= COMMAND_QUIET_MS ? c : -1;
+        last_ms = now;
+    }
+    if (waiting >= 0 && now - last_ms >= COMMAND_QUIET_MS)
+    {
+        c = waiting;
+        waiting = -1;
+        run_command(c);
     }
 }
 
@@ -250,6 +268,6 @@ int main(void)
             send_text(self_test_text());
 #endif
         }
-        handle_commands();
+        handle_commands(now);
     }
 }
