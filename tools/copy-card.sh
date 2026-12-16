@@ -30,6 +30,9 @@ echo
 read -r -p "Everything on $card will be erased. Type yes to go on: " answer
 [ "$answer" = yes ] || fail "nothing was changed."
 
+# Also kept in memory, so that the result can be read afterwards.
+exec > >(tee /run/copy-card.log) 2>&1
+
 work="$(mktemp -d)"
 cleanup() {
     for place in new/boot/firmware new old-boot old; do
