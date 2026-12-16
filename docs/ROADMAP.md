@@ -34,7 +34,8 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 
 ## Phase 3: Pi 4B server
 - [ ] Protocol library: message types and encode/decode, with unit tests
-- [ ] Spectrum input from the Pico
+- [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
+- [ ] Spectrum in 101Cats (Martin, 2026-12-16: after the browser page)
 - [x] Receive-only test server: live status and receive audio on a web page
 - [x] Network CAT for WSJT-X (Hamlib rigctl): VFO A frequency and mode, transmit locked by default
 - [x] Transmit audio and keying with safety stops, tested at 5 W into a dummy load ([transmit.md](transmit.md))

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Spectrum - SCU-LAN101</title>
+<style>
+:root { color-scheme: dark; --page: #12161a; --card: #1c2227; --line: #323b43; --text: #e8ecef; --soft: #a3b0ba;
+  --red-text: #ff9b94; --green-text: #7fd79a; --amber-text: #f2c46b; }
+* { box-sizing: border-box; }
+body { font: 1rem/1.45 system-ui, sans-serif; margin: 0; padding: .8rem 1rem; background: var(--page); color: var(--text);
+  height: 100vh; display: flex; flex-direction: column; gap: .7rem; }
+header, #controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
+h1 { font-size: 1.2rem; margin: 0; } a { color: #8ec2ff; } #state { flex: 1; }
+.good { color: var(--green-text); } .warn { color: var(--amber-text); } .soft { color: var(--soft); }
+label { display: flex; align-items: center; gap: .45rem; } input[type=range] { width: 8rem; }
+button, select { font: inherit; padding: .35rem .7rem; border-radius: .4rem; border: 1px solid #55626d; background: #2a3239; color: var(--text); }
+button { cursor: pointer; } button:hover { border-color: var(--text); }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #8ec2ff; outline-offset: 2px; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .7rem; }
+section { flex: 1; min-height: 14rem; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .6rem; }
+.top { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; align-items: baseline; margin-bottom: .3rem; }
+h2 { font-size: 1rem; margin: 0; color: var(--soft); } .vfo { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.pointer { margin-left: auto; font-variant-numeric: tabular-nums; }
+.plot { flex: 1; min-height: 0; position: relative; } canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Spectrum</h1>
+  <span id="state" role="status" class="warn">Connecting…</span>
+  <span id="counts" class="soft"></span>
+  <a href="/">Dashboard</a>
+</header>
+<div id="controls">
+  <label>Receiver <select id="receiver"><option value="main">Main</option><option value="sub">Sub</option><option value="both">Both</option></select></label>
+  <label>Rows a second <select id="every"><option value="1">25</option><option value="2">12</option><option value="5">5</option></select></label>
+  <label><input type="checkbox" id="smooth" checked> Smooth the trace</label>
+  <label><input type="checkbox" id="auto" checked> Automatic level</label>
+  <label>Floor <input type="range" id="floor" min="0" max="220" value="60"></label>
+  <label>Range <input type="range" id="range" min="20" max="250" value="120"></label>
+  <button id="pause">Pause</button>
+</div>
+<main>
+  <section id="main" aria-labelledby="h-main"><div class="top"><h2 id="h-main">Main</h2><span class="vfo">--</span><span class="about soft"></span><span class="pointer soft"></span></div>
+    <div class="plot"><canvas role="img" aria-label="Main receiver: spectrum above, waterfall below"></canvas></div></section>
+  <section id="sub" aria-labelledby="h-sub" hidden><div class="top"><h2 id="h-sub">Sub</h2><span class="vfo">--</span><span class="about soft"></span><span class="pointer soft"></span></div>
+    <div class="plot"><canvas role="img" aria-label="Sub receiver: spectrum above, waterfall below"></canvas></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ROWS = 400;             // waterfall history
+const DB_PER_STEP = 0.42;     // Colin MM5AGM's measurement; relative only
+const PLACEMENTS = { 0: 'Cursor', 1: 'Center', 2: 'Fix' };
+const keep = { get: (k, d) => { try { return localStorage.getItem('spectrum.' + k) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem('spectrum.' + k, v); } catch { /* private window */ } } };
+
+// Dark blue, blue, cyan, yellow, red-white.
+const COLOURS = (() => {
+  const stops = [[0, 6, 10, 24], [.25, 14, 40, 110], [.5, 20, 140, 190], [.75, 245, 215, 80], [.92, 240, 80, 40], [1, 255, 240, 230]];
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255, n = stops.findIndex(s => s[0] >= x), b = stops[Math.max(n, 1)], a = stops[Math.max(n, 1) - 1];
+    const t = (x - a[0]) / (b[0] - a[0]), c = k => Math.round(a[k] + t * (b[k] - a[k]));
+    table[i] = (255 << 24) | (c(3) << 16) | (c(2) << 8) | c(1);
+  }
+  return table;
+})();
+
+// One row as sent by the server: see SpectrumRow.cs or docs/spectrum.md.
+function decode(buffer) {
+  const v = new DataView(buffer);
+  if (buffer.byteLength < 32 || v.getUint8(0) !== 1) return null;
+  const n = v.getUint16(24, true), row = { sub: v.getUint8(1) === 1, tuned: v.getUint8(2) === 1, placement: v.getUint8(3), sequence: v.getUint32(4, true),
+    vfo: v.getUint32(8, true), centre: v.getUint32(12, true), span: v.getUint32(16, true), passband: v.getUint32(20, true),
+    spanPoints: v.getUint16(26, true), centrePoint: v.getUint16(28, true), levels: new Uint8Array(buffer, 32, n) };
+  row.step = row.span / row.spanPoints;                     // Hz from one point to the next
+  row.left = row.centre - row.centrePoint * row.step;       // Hz of point 0
+  return row;
+}
+
+class Scope {
+  constructor(section) {
+    this.section = section; this.canvas = section.querySelector('canvas'); this.g = this.canvas.getContext('2d');
+    this.fall = document.createElement('canvas');
+    this.rows = []; this.row = null; this.mean = null; this.floor = null; this.changed = false; this.pointer = null;
+    this.canvas.onpointermove = e => { const b = this.canvas.getBoundingClientRect(); this.pointer = (e.clientX - b.left) / b.width; this.changed = true; };
+    this.canvas.onpointerleave = () => { this.pointer = null; this.changed = true; };
+  }
+  get lowest() { return $('auto').checked ? (this.floor ?? 0) - 12 : +$('floor').value; }
+  add(row) {
+    const same = this.row && this.row.left === row.left && this.row.step === row.step && this.row.levels.length === row.levels.length;
+    // The trace is an average over about the last 4 rows, started again when the tuning moves.
+    if (!same || !this.mean) this.mean = Float32Array.from(row.levels);
+    else for (let i = 0; i < row.levels.length; i++) this.mean[i] += (row.levels[i] - this.mean[i]) * .28;
+    const sorted = Uint8Array.from(row.levels).sort(), floor = sorted[sorted.length >> 2];
+    const before = this.floor;
+    this.floor = this.floor === null || !same && this.row?.step !== row.step ? floor : this.floor + (floor - this.floor) * .05;
+    this.row = row;
+    this.rows.push(row); if (this.rows.length > ROWS) this.rows.shift();
+    if (!same || before === null || Math.round(this.lowest) !== this.painted) this.repaint();
+    else this.scroll();
+    this.changed = true;
+  }
+  // Colours one past row into the image, moved to where its frequencies now belong.
+  paint(pixels, offset, row) {
+    const now = this.row, width = now.levels.length, low = this.painted, scale = 255 / +$('range').value;
+    const ratio = now.step / row.step, start = (now.left - row.left) / row.step;
+    for (let x = 0; x < width; x++) {
+      const i = row === now ? x : Math.round(start + x * ratio);
+      const level = i >= 0 && i < row.levels.length ? (row.levels[i] - low) * scale : 0;
+      pixels[offset + x] = COLOURS[level < 0 ? 0 : level > 255 ? 255 : level | 0];
+    }
+  }
+  repaint() {
+    if (!this.row) return;
+    const width = this.row.levels.length;
+    if (this.fall.width !== width || this.fall.height !== ROWS) { this.fall.width = width; this.fall.height = ROWS; }
+    this.painted = Math.round(this.lowest);
+    const g = this.fall.getContext('2d'), image = g.createImageData(width, ROWS), pixels = new Uint32Array(image.data.buffer).fill(COLOURS[0]);
+    for (let n = 0; n < this.rows.length; n++) this.paint(pixels, n * width, this.rows[this.rows.length - 1 - n]);
+    g.putImageData(image, 0, 0);
+  }
+  scroll() {
+    const g = this.fall.getContext('2d'), width = this.fall.width, image = g.createImageData(width, 1);
+    g.drawImage(this.fall, 0, 1);
+    this.paint(new Uint32Array(image.data.buffer), 0, this.row);
+    g.putImageData(image, 0, 0);
+  }
+  draw() {
+    if (!this.changed || this.section.hidden) return;
+    this.changed = false;
+    const dpr = devicePixelRatio || 1, W = Math.round(this.canvas.clientWidth * dpr), H = Math.round(this.canvas.clientHeight * dpr);
+    if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
+    const g = this.g, r = this.row;
+    g.clearRect(0, 0, W, H);
+    if (!r) return;
+    const axis = 20 * dpr, top = Math.round((H - axis) * .45), low = this.lowest, range = +$('range').value, n = r.levels.length;
+    const x = hz => (hz - r.left) / r.step / (n - 1) * W, y = level => top - Math.max(0, Math.min(1, (level - low) / range)) * top;
+    g.fillStyle = '#0c0f12'; g.fillRect(0, 0, W, top);
+    g.font = `${12 * dpr}px system-ui, sans-serif`; g.lineWidth = dpr; g.textBaseline = 'middle';
+
+    // A line every 10 dB. The radio gives no absolute zero, so they have no numbers.
+    g.strokeStyle = '#232b32'; g.beginPath();
+    for (let level = low; level < low + range; level += 10 / DB_PER_STEP) { g.moveTo(0, y(level)); g.lineTo(W, y(level)); }
+    g.stroke();
+
+    if (r.tuned) {
+      const wanted = r.span / Math.max(2, Math.min(10, W / dpr / 110)), power = 10 ** Math.floor(Math.log10(wanted));
+      const gap = [1, 2, 5, 10].map(m => m * power).find(v => v >= wanted), places = Math.max(0, 6 - Math.floor(Math.log10(gap)));
+      g.fillStyle = '#a3b0ba'; g.strokeStyle = '#323b43'; g.textAlign = 'center'; g.beginPath();
+      for (let f = Math.ceil(r.left / gap) * gap; f < r.left + r.step * n; f += gap) {
+        g.moveTo(x(f), 0); g.lineTo(x(f), top);
+        if (x(f) > 35 * dpr && x(f) < W - 35 * dpr) g.fillText((f / 1e6).toFixed(Math.max(3, places)), x(f), top + axis / 2);
+      }
+      g.stroke();
+      const marker = (hz, colour, from, to) => { g.strokeStyle = colour; g.beginPath(); g.moveTo(x(hz), from); g.lineTo(x(hz), to); g.stroke(); };
+      marker(r.vfo, '#ff9b94', 0, top);
+    }
+
+    const trace = $('smooth').checked ? this.mean : r.levels;
+    g.beginPath();
+    for (let i = 0; i < n; i++) g.lineTo(i / (n - 1) * W, y(trace[i]));
+    g.strokeStyle = '#7fd0ff'; g.lineWidth = 1.2 * dpr; g.stroke();
+    g.lineTo(W, top); g.lineTo(0, top); g.closePath(); g.fillStyle = '#2d6cb540'; g.fill();
+
+    g.imageSmoothingEnabled = false;
+    const space = H - top - axis, shown = Math.min(ROWS, Math.ceil(space / dpr));
+    g.drawImage(this.fall, 0, 0, n, shown, 0, top + axis, W, shown * dpr);
+
+    const out = this.section.querySelector('.pointer');
+    if (this.pointer === null || !r.tuned) out.textContent = '';
+    else {
+      const i = Math.max(0, Math.min(n - 1, Math.round(this.pointer * (n - 1))));
+      out.textContent = `${mhz(r.left + i * r.step)}, level ${Math.round(trace[i])}`;
+      g.strokeStyle = '#ffffff60'; g.lineWidth = dpr; g.beginPath(); g.moveTo(this.pointer * W, 0); g.lineTo(this.pointer * W, H); g.stroke();
+    }
+    this.section.querySelector('.vfo').textContent = r.tuned ? mhz(r.vfo) : '--';
+    this.section.querySelector('.about').textContent = r.tuned
+      ? `Span ${r.span >= 1e6 ? r.span / 1e6 + ' MHz' : r.span / 1e3 + ' kHz'}, ${PLACEMENTS[r.placement] ?? 'unknown placement'}` : 'No frequencies from the radio';
+  }
+}
+const mhz = hz => (hz / 1e6).toFixed(6) + ' MHz';
+const scopes = { main: new Scope($('main')), sub: new Scope($('sub')) };
+let socket = null, paused = false, retry = 0, lastSequence = null, skipped = 0;
+
+function connect() {
+  clearTimeout(retry);
+  if (socket) { socket.onclose = null; socket.close(); }
+  lastSequence = null;
+  const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/spectrum-data?receiver=${$('receiver').value}&every=${$('every').value}`);
+  mine.binaryType = 'arraybuffer';
+  mine.onmessage = e => {
+    if (typeof e.data === 'string') { showState(JSON.parse(e.data)); return; }
+    const row = decode(e.data);
+    if (!row) return;
+    if (!row.sub || $('receiver').value === 'sub') {
+      if (lastSequence !== null) skipped += Math.max(0, (row.sequence - lastSequence >>> 0) / +$('every').value - 1 | 0);
+      lastSequence = row.sequence;
+    }
+    if (!paused) scopes[row.sub ? 'sub' : 'main'].add(row);
+  };
+  mine.onclose = () => { $('state').textContent = 'No connection to the Pi. Trying again…'; $('state').className = 'warn'; $('counts').textContent = ''; retry = setTimeout(connect, 2000); };
+}
+function showState(s) {
+  $('state').textContent = s.framesPerSecond ? 'Receiving' : s.message[0].toUpperCase() + s.message.slice(1) + '.';
+  $('state').className = s.framesPerSecond ? 'good' : 'warn';
+  $('counts').textContent = s.picoConnected ? `${s.framesPerSecond} rows a second from the Pico, ${s.packetsMissed} lost on the way to the Pi, ${skipped} on the way here` : '';
+}
+function showReceivers() {
+  const v = $('receiver').value;
+  $('main').hidden = v === 'sub'; $('sub').hidden = v === 'main';
+  for (const s of Object.values(scopes)) s.changed = true;
+}
+function showLevels() { $('floor').disabled = $('auto').checked; for (const s of Object.values(scopes)) { s.repaint(); s.changed = true; } }
+
+for (const id of ['receiver', 'every', 'floor', 'range']) { $(id).value = keep.get(id, $(id).value); $(id).addEventListener('input', () => keep.set(id, $(id).value)); }
+for (const id of ['smooth', 'auto']) { $(id).checked = keep.get(id, 'true') === 'true'; $(id).addEventListener('input', () => keep.set(id, $(id).checked)); }
+$('receiver').onchange = () => { showReceivers(); connect(); };
+$('every').onchange = connect;
+$('floor').oninput = $('range').oninput = showLevels;
+$('auto').onchange = () => {
+  // Start the slider from what is on the screen.
+  if (!$('auto').checked) { const s = scopes[$('receiver').value === 'sub' ? 'sub' : 'main']; if (s.floor !== null) { $('floor').value = Math.round(s.floor - 12); keep.set('floor', $('floor').value); } }
+  showLevels();
+};
+$('smooth').onchange = showLevels;
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Continue' : 'Pause'; };
+addEventListener('resize', showLevels);
+(function frame() { for (const s of Object.values(scopes)) s.draw(); requestAnimationFrame(frame); })();
+showReceivers(); showLevels(); connect();
+</script>
+</body>
+</html>

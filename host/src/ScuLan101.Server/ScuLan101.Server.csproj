@@ -8,7 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Dashboard.html" LogicalName="Dashboard.html" />
+    <EmbeddedResource Include="Spectrum.html" LogicalName="Spectrum.html" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <PackageReference Include="YaesuAccScope" Version="0.4.1" />
     <ProjectReference Include="..\ScuLan101.Protocol\ScuLan101.Protocol.csproj" />
   </ItemGroup>
 </Project>

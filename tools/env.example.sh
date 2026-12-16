@@ -6,7 +6,8 @@
 export SCULAN101_CAT_PORT=/dev/ttyUSB0
 export SCULAN101_CAT_BAUD=38400
 export SCULAN101_AUDIO_DEVICE=hw:1,0
-export SCULAN101_PICO_PORT=/dev/ttyACM0
+# The name under /dev/serial/by-id stays the same when the Pico is plugged in again.
+export SCULAN101_PICO_PORT=/dev/serial/by-id/usb-Raspberry_Pi_Pico_<serial number>-if00
 # export SCULAN101_LISTEN_PORT=
 # export SCULAN101_WEB_PORT=8080
 # export SCULAN101_RIGCTL_PORT=4532
