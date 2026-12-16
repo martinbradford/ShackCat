@@ -55,6 +55,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Auto Information over raw CAT, for each program that asks for it
 - [ ] Choose and try a virtual COM port driver on Windows
 - [ ] Morse keying over the network (`KY`), which needs its own transmit checks because it has no audio
+- [ ] Review the transmit lockouts in the client and server with Martin: they are hard to notice when transmit fails. Show the reason where it is seen, and look at which locks are needed
 - [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
 - [x] Run as a systemd service; deployment script in `tools/` ([pi-setup.md](pi-setup.md))
