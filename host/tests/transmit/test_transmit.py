@@ -72,9 +72,28 @@ for name, order in (('power raised', 'PC=100'), ('mode changed', 'MD0=2')):
     check(name + ' during transmit: stops', stopped_within(t, .8), edges(t))
     rig.unkey()
 
+# Every mode, as long as the radio takes its audio from the Pi and not from its microphone
+refusals = []
+for mode in '123456789ABCDEF':
+    control('MD0=' + mode)
+    if not rig.key():
+        refusals.append((mode, last_event()))
+    rig.unkey()
+    time.sleep(.4)
+check('every mode: keys', not refusals and not transmitting(), refusals)
+
+wrong = []
 t = time.time()
-check('USB mode: refused', rig.refused() and not edges(t), last_event())
-rig.unkey()
+for modes, source, rear in (('12', 'EX010111', 'EX010112'), ('5D', 'EX010211', 'EX010213'), ('4B', 'EX010310', 'EX010312'), ('8ACF', 'EX010413', 'EX010414')):
+    for mode in modes:
+        control('MD0=' + mode)
+        for menu, word in ((source, 'microphone'), (rear, 'REAR SELECT')):
+            control(menu + '=0')
+            if not rig.refused() or word not in last_event():
+                wrong.append((mode, menu, last_event()))
+            rig.unkey()
+            control(menu + '=1')
+check('a mode that would send the microphone: refused, never keyed', not wrong and not any('TX' in what for _, what in edges(t)), wrong)
 control('MD0=C')
 
 control('PC=100')

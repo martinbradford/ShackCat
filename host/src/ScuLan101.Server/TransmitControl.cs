@@ -17,8 +17,8 @@ internal sealed record TransmitRecord(DateTimeOffset At, IPAddress? From, string
 /// </summary>
 /// <remarks>
 /// The rules: the master lock must be off; live transmit audio must be arriving from the
-/// same computer that asks to key; the radio must be in a data mode, at or below the power
-/// limit; and one transmission can't outlast the time limit. Once stopped by a rule, the
+/// same computer that asks to key; the radio must take its audio from the Pi in the mode it is in, and
+/// be at or below the power limit; and one transmission can't outlast the time limit. Once stopped by a rule, the
 /// program must release its transmit request before it can try again.
 /// </remarks>
 internal sealed class TransmitControl : BackgroundService

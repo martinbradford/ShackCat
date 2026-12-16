@@ -45,6 +45,7 @@ internal sealed class CatLink : BackgroundService
     private int _waiting;
     private double _lastReplyMs;
     private bool _keyed;
+    private string _keyedModes = "";
 
     public CatLink(ServerSettings settings, ILogger<CatLink> logger)
     {
@@ -172,9 +173,11 @@ internal sealed class CatLink : BackgroundService
 
     private string? KeyIfReady(SerialPort port, int maximumWatts)
     {
-        if (!IsInDataMode(port))
+        string modes = ReadTransmitModes(port);
+        string? problem = modes.Select(mode => WhyNotInMode(port, mode)).FirstOrDefault(reason => reason is not null);
+        if (problem is not null)
         {
-            return "the radio isn't in DATA-U or DATA-L";
+            return problem;
         }
 
         if (Query(port, "TX") != "0")
@@ -192,6 +195,7 @@ internal sealed class CatLink : BackgroundService
         }
 
         _keyed = true;
+        _keyedModes = modes;
         return Set(port, "TX1;", () => Query(port, "TX") == "1") ? null : "the radio didn't start transmitting";
     }
 
@@ -229,7 +233,7 @@ internal sealed class CatLink : BackgroundService
         return false;
     }
 
-    /// <summary>Whether the radio is still keyed by us, within the power limit and in a data mode.</summary>
+    /// <summary>Whether the radio is still keyed by us, within the power limit and in a mode that was checked.</summary>
     public bool IsTransmittingSafely(int maximumWatts)
     {
         bool safe = false;
@@ -240,20 +244,43 @@ internal sealed class CatLink : BackgroundService
         {
             answered = TryUsePort(port => safe = Query(port, "TX") == "1"
                 && ReadNumber(port, "PC") <= maximumWatts
-                && IsInDataMode(port));
+                && ReadTransmitModes(port).All(mode => _keyedModes.Contains(mode)));
         }
 
         return answered && safe;
     }
 
     /// <summary>
-    /// In the other modes the radio could transmit its microphone. With split, or the
-    /// transmitter on the sub band, both bands must be in a data mode.
+    /// The radio's own code for each mode it could transmit in. With split, or the transmitter on
+    /// the sub band, that is both bands' modes.
     /// </summary>
-    private bool IsInDataMode(SerialPort port)
+    private string ReadTransmitModes(SerialPort port)
     {
-        return Query(port, "MD0") is "8" or "C"
-            && ((Query(port, "FT") == "0" && Query(port, "ST") == "0") || Query(port, "MD1") is "8" or "C");
+        string main = Query(port, "MD0");
+        return Query(port, "FT") == "0" && Query(port, "ST") == "0" ? main : main + Query(port, "MD1");
+    }
+
+    /// <summary>
+    /// Each mode has its own menu setting for where its transmit audio comes from. Set to the
+    /// microphone, the radio would send the sound of the room. Returns null if the mode takes it
+    /// from the USB cable or has none, or the reason it can't be used.
+    /// </summary>
+    private string? WhyNotInMode(SerialPort port, char mode)
+    {
+        (string name, string source, string rear)? menu = mode switch
+        {
+            '1' or '2' => ("SSB", "010111", "010112"),
+            '5' or 'D' => ("AM", "010211", "010213"),
+            '4' or 'B' => ("FM", "010310", "010312"),
+            '8' or 'A' or 'C' or 'F' => ("DATA", "010413", "010414"),
+
+            // CW, RTTY and PSK are made by the radio itself.
+            _ => null,
+        };
+        return menu is not (string name, string source, string rear) ? null
+            : Query(port, $"EX{source}") != "1" ? $"the radio would send its microphone: set {name} MOD SOURCE to REAR in its menu"
+            : Query(port, $"EX{rear}") != "1" ? $"the radio wouldn't use the Pi's audio: set REAR SELECT for {name} to USB in its menu"
+            : null;
     }
 
     /// <summary>

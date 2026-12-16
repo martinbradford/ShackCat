@@ -168,10 +168,13 @@ class Audio:
     def send_tone(self):
         number = 0
         due = time.time()
+        silent = False
         while self.running:
+            if number % 2 == 0:
+                silent = self.silent  # silent blocks go in pairs, so only change between pairs
             if self.sending:
                 try:
-                    self.send_block(number)
+                    self.send_block(number, silent)
                 except OSError:
                     return
             number += 1
@@ -179,8 +182,8 @@ class Audio:
             if due > time.time():
                 time.sleep(max(0, due - time.time()))
 
-    def send_block(self, number):
-        if self.silent:
+    def send_block(self, number, silent):
+        if silent:
             if number % 2 == 1:
                 if self.udp:
                     self.udp.send(struct.pack('<BBBBQII', 1, 3, 0x11 if self.small else 1, 2, self.token, number - 1,

@@ -31,7 +31,7 @@ There are two ways to use it:
 
 | Command | What happens |
 |---|---|
-| `TX1` | Goes through every check in [transmit.md](transmit.md), so it needs the lock off, live transmit audio from the same computer and a data mode |
+| `TX1` | Goes through every check in [transmit.md](transmit.md), so it needs the lock off, live transmit audio from the same computer, and a radio that takes its audio from the Pi in that mode |
 | `MX1`, `VX1`, `AC002`, `KY`, `EN`, `PB` | Refused: MOX, VOX, tuner start, and playing stored Morse, data or voice messages all transmit without those checks |
 | `EX` for CAT rate, time-out and RTS | Refused: they could cut the Pi off from the radio |
 | `EX` for RPTT select and PC keying | Refused: they could let a serial line key the radio |
