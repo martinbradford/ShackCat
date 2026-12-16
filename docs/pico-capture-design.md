@@ -58,7 +58,7 @@ His trace write-up reads the bytes "on the rising clock edges", which gives the 
 | 6 | CS | GP5 | 470 Ω series |
 | 5 | CLOCK | GP3 | 470 Ω series |
 | 4 | DATA2 | GP7 | 470 Ω series |
-| 3 | DATA1 | GP9 | 470 Ω series; monitor only |
+| 3 | DATA1 | (GP9) | **Optional, best left out.** Colin found no data on it, and nothing here needs it. Insulate the wire. GP9 can stay unconnected |
 | 11 | CNT RX, into the radio | GP20 | 470 Ω series. The only pin the Pico drives |
 | 12 | CNT TX, out of the radio | GP21 | 470 Ω series |
 
@@ -169,7 +169,7 @@ Packet = 8-byte header + payload:
 ## Diagnostics
 
 - Edge counts per second on CS, CLOCK, DATA2 and DATA1. Option A: PWM slices in rising-edge counting mode on the odd (B-channel) pins, read every 10 ms and accumulated across the 16-bit wrap, exactly as Colin does with the ESP32 PCNT. Option B: a second PIO state machine; only needed if a pin can't be a PWM B input.
-- Expected while streaming: CS 25, CLOCK ~819,200, DATA2 thousands, DATA1 0.
+- Expected while streaming: CS 25, CLOCK ~819,200, DATA2 thousands, DATA1 0. With pin 3 left out, GP9 floats, so ignore its level and any DATA1 edges: they are noise.
 - On-board LED (through the CYW43 on the Pico 2W, GP25 on the Pico 1): slow blink when streaming, steady when no frames for over a second.
 
 ## Error handling
@@ -185,7 +185,7 @@ Packet = 8-byte header + payload:
 
 1. **Self-test with a synthetic source.** The `scu_lan101_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. It also sends the heartbeat on GP21 and checks each bit on GP20. It puts 100,000 pulses a second on DATA1 to check the edge counting; the other three counters read 0, because the simulated radio has their pins.
 2. **Library check.** On the Pi, read the Pico with `YaesuAccScope` (`AccSerialReader` on `/dev/ttyACM0`) and confirm frames decode: Main row, VFO, span.
-3. **Radio levels.** Martin checks CS, CLOCK, DATA2, DATA1 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock.
+3. **Radio levels.** Martin checks CS, CLOCK, DATA2 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock.
 4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; confirm falling-edge sampling.
 5. **Soak.** 12 hours on the radio with the Pi reading: no gaps, no cut-short frames.
 

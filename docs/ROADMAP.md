@@ -22,7 +22,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Pico to Pi 4B link: USB CDC with Colin's packet format, so `YaesuAccScope` runs unchanged on the Pi
 - [x] Firmware builds for Pico 1 (RP2040) as well as Pico 2W, via `PICO_BOARD`
 - [ ] Martin: check levels and timings on the FTdx101D with a scope
-- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, GP20 CNT RX (ACC 11), GP21 CNT TX (ACC 12), 470 ohm series, no link wire between 11 and 12; pin 8 (13.8 V) insulated
+- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP20 CNT RX (ACC 11), GP21 CNT TX (ACC 12), 470 ohm series, no link wire between 11 and 12; pin 8 (13.8 V) insulated
 - [x] Pico 2W connected to the Pi 4B and flashed; the Pi builds the firmware too
 - [x] PIO + DMA capture with CS-rise frame end and triple buffering
 - [x] USB CDC output: packets, status text, `2`/`3`/`i` commands
