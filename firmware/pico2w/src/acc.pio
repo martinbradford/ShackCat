@@ -51,3 +51,10 @@ bitloop:
     jmp x-- byteloop    side 0 [5]
     set pins, 1         side 0          ; CS high
 .wrap
+
+; Copy one pin to another, a few cycles behind: as good as a wire between ACC
+; pins 12 and 11, whatever the baud rate.
+.program heartbeat_link
+.wrap_target
+    mov pins, pins
+.wrap

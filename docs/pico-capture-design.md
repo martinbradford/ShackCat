@@ -59,7 +59,12 @@ His trace write-up reads the bytes "on the rising clock edges", which gives the 
 | 5 | CLOCK | GP3 | 470 Ω series |
 | 4 | DATA2 | GP7 | 470 Ω series |
 | 3 | DATA1 | GP9 | 470 Ω series; monitor only |
-| 11 ↔ 12 | Heartbeat loop | (none) | Link wire on the breakout, as in Colin's build. The Pico never drives it |
+| 11 | CNT RX, into the radio | GP20 | 470 Ω series. The only pin the Pico drives |
+| 12 | CNT TX, out of the radio | GP21 | 470 Ω series |
+
+**No link wire between pins 11 and 12**: the firmware makes the link (below). A wire as well would have the radio and the Pico both driving the line.
+
+**ACC pin 8 is the radio's 13.8 V**, through only a 3.15 A fuse inside the radio, and it sits next to pins 4, 7 and 12. Touching a signal pin it could damage the radio's logic before the fuse blows. Pins 9 and 10 are PTT and SEND on the schematic. From Colin's [fuse-risk.md](https://github.com/mm5agm/Yaesu_ACC_Spectrum/blob/main/docs/fuse-risk.md): insulate pins 1, 7, 8, 9, 10 and 13 one by one, check pin 8 is open to every other pin with a meter before plugging in, and plug and unplug only with the radio's power supply off.
 
 - Odd GPIOs are PWM "B" channels, which can count rising edges in hardware (see Diagnostics). PIO reads any GPIO, so the same pins serve both.
 - Avoid GP23, GP24, GP25 and GP29: the Pico 2W's CYW43 Wi-Fi chip uses them.
@@ -103,6 +108,14 @@ PIO program (one state machine, autopush at 8 bits, shift left so MSB comes firs
 - Three 8 KB frame buffers in a ring: one filling, one being sent, one spare. 24 KB of the RP2350's 520 KB SRAM.
 - If no buffer is free when CS rises (the Pi isn't reading), drop the new frame, increment "not sent", and still consume a sequence number so the Pi sees the gap. This matches Colin's "whole packet or nothing" rule.
 
+## Heartbeat link
+
+Once a second the radio sends `alive` and a zero byte on pin 12, and it streams only while that comes back on pin 11. Colin's build links the pins with a wire. Here a PIO state machine copies GP21 to GP20 a few cycles behind, so it works like the wire at any baud rate, and the firmware can switch it:
+
+- On while USB to the Pi is up. Off otherwise: GP20 becomes an input and the radio stops streaming after two or three seconds. The same happens if the Pico resets or loses power.
+- GP20 is high only while the radio holds pin 12 high, so a radio that is switched off isn't fed through pin 11.
+- Bursts heard are counted, and the status text says `heartbeats n linked` (or `not linked`).
+
 ## Pulls
 
 CLOCK, DATA2 and DATA1 are plain inputs with no pulls. CS alone has the Pico's weak pull-up, so that noise on an unconnected input isn't taken for frames.
@@ -136,14 +149,14 @@ Packet = 8-byte header + payload:
 
 | Condition | Response |
 |---|---|
-| No CS edges for 1 s | Status reports zero edges; LED shows "no frames". Usually heartbeat link off or radio off |
+| No CS edges for 1 s | Status reports zero edges; LED shows "no frames". The heartbeat count shows which: not rising means the radio is off or pin 12 is open; rising means pin 11 or the SPI wires |
 | Frame count reaches buffer size | Send with flag bit 0, count "cut short" |
 | CDC not open or Pi not reading | Drop whole packets, count "not sent", keep sequence numbers moving |
 | DMA or SM fault | Watchdog (2 s) resets the Pico; the Pi sees a sequence restart |
 
 ## Bench test plan
 
-1. **Self-test with a synthetic source.** The `scu_lan101_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. This build can't count edges, because the simulated radio takes the pins from the PWM counters.
+1. **Self-test with a synthetic source.** The `scu_lan101_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. It also sends the heartbeat on GP21 and checks each bit on GP20. This build can't count edges, because the simulated radio takes the pins from the PWM counters.
 2. **Library check.** On the Pi, read the Pico with `YaesuAccScope` (`AccSerialReader` on `/dev/ttyACM0`) and confirm frames decode: Main row, VFO, span.
 3. **Radio levels.** Martin checks CS, CLOCK, DATA2, DATA1 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock.
 4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; confirm falling-edge sampling.

@@ -34,6 +34,7 @@ foreach(target scu_lan101_pico scu_lan101_selftest)
         src/main.c
         src/capture.c
         src/edges.c
+        src/heartbeat.c
     )
     pico_generate_pio_header(${target} ${CMAKE_CURRENT_LIST_DIR}/src/acc.pio)
 

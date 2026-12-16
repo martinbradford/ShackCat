@@ -27,6 +27,7 @@
 #include "acc_pins.h"
 #include "capture.h"
 #include "edges.h"
+#include "heartbeat.h"
 #include "hardware/flash.h"
 #include "hardware/gpio.h"
 #include "hardware/watchdog.h"
@@ -136,10 +137,12 @@ static void send_status(void)
     char s[320];
     int n = snprintf(s, sizeof s,
                      "ACC pipe: version %s, SPI mode %u, frames %lu, bytes %lu, cut short %lu, "
-                     "not sent %lu, DATA1 %d, up %lu s, %sedges/s",
+                     "not sent %lu, DATA1 %d, up %lu s, "
+                     "heartbeats %lu %s, %sedges/s",
                      FW_VERSION, spi_mode, (unsigned long)frames, (unsigned long)bytes_in,
                      (unsigned long)cut_short, (unsigned long)not_sent, gpio_get(PIN_DATA1),
                      (unsigned long)(to_ms_since_boot(get_absolute_time()) / 1000),
+                     (unsigned long)heartbeat_count(), heartbeat_linked() ? "linked" : "not linked",
                      SELF_TEST ? "self-test, " : "");
     for (int i = 0; i < EDGE_INPUTS && n > 0 && n < (int)sizeof s; i++)
         n += snprintf(s + n, sizeof s - n, " %s %lu", edge_names[i],
@@ -175,7 +178,7 @@ static void handle_commands(void)
 
 static void pins_init(void)
 {
-    const uint pins[] = {PIN_CLK, PIN_CS, PIN_DATA2, PIN_DATA1};
+    const uint pins[] = {PIN_CLK, PIN_CS, PIN_DATA2, PIN_DATA1, PIN_CNT_RX, PIN_CNT_TX};
     for (uint i = 0; i < count_of(pins); i++)
     {
         gpio_init(pins[i]);     // an input
@@ -198,6 +201,7 @@ int main(void)
 #else
     edges_start();
 #endif
+    heartbeat_start();
     capture_start(spi_mode == 2);
     watchdog_enable(WATCHDOG_MS, true);
 
@@ -207,6 +211,9 @@ int main(void)
     {
         watchdog_update();
         uint32_t now = to_ms_since_boot(get_absolute_time());
+
+        // Ask the radio to stream only while there's a Pi to send it to.
+        heartbeat_link(stdio_usb_connected());
 
         capture_frame_t f;
         while (capture_get(&f))
@@ -229,7 +236,9 @@ int main(void)
         if (now - last_tick_ms >= 1000)
         {
             last_tick_ms += 1000;
-#if !SELF_TEST
+#if SELF_TEST
+            self_test_heartbeat();
+#else
             edges_tick();
 #endif
         }
@@ -237,6 +246,9 @@ int main(void)
         {
             last_status_ms = now;
             send_status();
+#if SELF_TEST
+            send_text(self_test_text());
+#endif
         }
         handle_commands();
     }

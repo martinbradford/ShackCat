@@ -27,7 +27,7 @@ On Linux the same commands work, with `cmake`, `arm-none-eabi-gcc` (with newlib 
 | File | Use |
 |---|---|
 | `scu_lan101_pico.uf2` | The firmware: captures the radio's scope frames and sends them over USB |
-| `scu_lan101_selftest.uf2` | The same capture, fed by a simulated radio inside the Pico. **It drives the ACC pins (GP3, GP5, GP7): never run it on a Pico wired to the radio** |
+| `scu_lan101_selftest.uf2` | The same capture, fed by a simulated radio inside the Pico. **It drives the ACC pins (GP3, GP5, GP7, GP21): never run it on a Pico wired to the radio** |
 
 Check either from the Pi, from the repository root (the port is `SCULAN101_PICO_PORT`, or `/dev/ttyACM0`):
 

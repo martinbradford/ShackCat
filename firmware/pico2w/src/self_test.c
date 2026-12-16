@@ -11,16 +11,20 @@
 #include "acc_pins.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
+#include "hardware/gpio.h"
 #include "hardware/pio.h"
 #include "pico/time.h"
+#include <stdio.h>
 
 #define FRAME_BYTES 4096
+#define HEARTBEAT_BIT_NS 8490
 #define CYCLES_PER_SECOND (4 * 1970000)
 
 static uint32_t words[1 + FRAME_BYTES / 4];     // the length less one, then the frame
 static uint32_t frame_number;
 static int dma_channel;
 static repeating_timer_t timer;
+static uint32_t echo_good, echo_bad;
 
 static bool next_frame(repeating_timer_t *t)
 {
@@ -40,8 +44,39 @@ static bool next_frame(repeating_timer_t *t)
     return true;
 }
 
+void self_test_heartbeat(void)
+{
+    static const char text[6] = "alive";    // and its zero byte
+    uint64_t start = time_us_64();
+    uint32_t bit = 0;
+    for (uint i = 0; i < sizeof text; i++)
+    {
+        uint32_t levels = ((uint32_t)(uint8_t)text[i] << 1) | 0x200;    // start, 8 data, stop
+        for (uint b = 0; b < 10; b++)
+        {
+            bool level = (levels >> b) & 1;
+            gpio_put(PIN_CNT_TX, level);
+            bit++;
+            busy_wait_until(from_us_since_boot(start + bit * HEARTBEAT_BIT_NS / 1000));
+            if (gpio_get(PIN_CNT_RX) == level) echo_good++;
+            else echo_bad++;
+        }
+    }
+}
+
+const char *self_test_text(void)
+{
+    static char s[80];
+    snprintf(s, sizeof s, "ACC pipe: self-test heartbeat bits echoed %lu, wrong %lu",
+             (unsigned long)echo_good, (unsigned long)echo_bad);
+    return s;
+}
+
 void self_test_start(void)
 {
+    gpio_put(PIN_CNT_TX, true);             // idles high, as on the radio
+    gpio_set_dir(PIN_CNT_TX, GPIO_OUT);
+
     PIO pio;
     uint sm, offset;
     hard_assert(pio_claim_free_sm_and_add_program(&acc_source_program, &pio, &sm, &offset));
