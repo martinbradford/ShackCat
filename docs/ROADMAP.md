@@ -24,13 +24,13 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [ ] Martin: check levels and timings on the FTdx101D with a scope
 - [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, GP20 CNT RX (ACC 11), GP21 CNT TX (ACC 12), 470 ohm series, no link wire between 11 and 12; pin 8 (13.8 V) insulated
 - [x] Pico 2W connected to the Pi 4B and flashed; the Pi builds the firmware too
-- [ ] PIO + DMA capture with CS-rise frame end and triple buffering: written, not yet run
-- [ ] USB CDC output: packets, status text, `2`/`3`/`i` commands: written, not yet run
-- [ ] Heartbeat link in firmware, so the radio streams only while the Pico is connected to the Pi: written, not yet run
-- [ ] Edge counting with PWM slices: written, needs real signals to check
-- [ ] Self-test: a second state machine plays the radio, compare byte for byte: written, not yet run
-- [ ] Read the Pico on the Pi with `YaesuAccScope`
-- [ ] Live test on the radio; settle the sampling edge; 12-hour soak
+- [x] PIO + DMA capture with CS-rise frame end and triple buffering
+- [x] USB CDC output: packets, status text, `2`/`3`/`i` commands
+- [x] Heartbeat link in firmware, so the radio streams only while the Pico is connected to the Pi (checked against the simulated radio)
+- [x] Edge counting with PWM slices (checked on DATA1 at 100,000 a second; the 2 MHz clock waits for the radio)
+- [x] Self-test: a second state machine plays the radio, compare byte for byte. One hour on 2026-12-16: 89,999 frames, none missing, no wrong bytes
+- [x] Read the Pico on the Pi with `YaesuAccScope` 0.4.1: frames and status
+- [ ] Live test on the radio; confirm falling-edge sampling; 12-hour soak
 
 ## Phase 3: Pi 4B server
 - [ ] Protocol library: message types and encode/decode, with unit tests

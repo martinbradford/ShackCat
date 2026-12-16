@@ -64,10 +64,21 @@ void self_test_heartbeat(void)
     }
 }
 
+void self_test_edges(void)
+{
+    // The pin stays with the PWM counter, as an input; only its output is forced.
+    for (uint i = 0; i < SELF_TEST_EDGES; i++)
+    {
+        gpio_set_outover(PIN_DATA1, GPIO_OVERRIDE_HIGH);
+        gpio_set_outover(PIN_DATA1, GPIO_OVERRIDE_LOW);
+    }
+}
+
+// Not "ACC pipe:", or YaesuAccScope would take it for the status text.
 const char *self_test_text(void)
 {
     static char s[80];
-    snprintf(s, sizeof s, "ACC pipe: self-test heartbeat bits echoed %lu, wrong %lu",
+    snprintf(s, sizeof s, "Self-test: heartbeat bits echoed %lu, wrong %lu",
              (unsigned long)echo_good, (unsigned long)echo_bad);
     return s;
 }
@@ -76,6 +87,8 @@ void self_test_start(void)
 {
     gpio_put(PIN_CNT_TX, true);             // idles high, as on the radio
     gpio_set_dir(PIN_CNT_TX, GPIO_OUT);
+    gpio_set_outover(PIN_DATA1, GPIO_OVERRIDE_LOW);
+    gpio_set_oeover(PIN_DATA1, GPIO_OVERRIDE_HIGH);
 
     PIO pio;
     uint sm, offset;

@@ -214,10 +214,9 @@ int main(void)
     has_led = led_init();
     load_mode();
 
-#if SELF_TEST
-    self_test_start();          // takes the pins, so there are no edge counts
-#else
     edges_start();
+#if SELF_TEST
+    self_test_start();          // after the counters, to take three of their pins
 #endif
     heartbeat_start();
     capture_start(spi_mode == 2);
@@ -254,10 +253,10 @@ int main(void)
         if (now - last_tick_ms >= 1000)
         {
             last_tick_ms += 1000;
+            edges_tick();
 #if SELF_TEST
             self_test_heartbeat();
-#else
-            edges_tick();
+            self_test_edges();
 #endif
         }
         if (now - last_status_ms >= 5000)
