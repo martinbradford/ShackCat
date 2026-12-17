@@ -20,7 +20,7 @@ Keying is refused unless:
 - transmit is unlocked: from the [dashboard](dashboard.md), or with `SCULAN101_TX_ENABLE=1` at each start
 - the dashboard hasn't limited that computer to receive only
 - live transmit audio is arriving, from the same computer that asks to key
-- the radio is in DATA-U or DATA-L, on both bands if split is on or the sub band transmits
+- the radio's menu takes that mode's transmit audio from USB, not from its microphone: on both bands, if split is on or the sub band transmits. See [Modes](#modes)
 - the radio reads back a power setting at or below the limit (5 W by default)
 
 The Pi stops the transmission if:
@@ -41,6 +41,24 @@ The Pi reads the SWR meter but doesn't stop for a high reading.
 Unlocking needs the dashboard's password, but the audio and CAT connections have no login. While transmit is unlocked, any computer on the LAN that the dashboard hasn't limited can key the radio within these limits.
 
 The Pi logs the highest audio level, power, ALC and SWR of every transmission.
+
+## Modes
+
+Every mode can transmit. Voice and data modes have menu settings (RADIO SETTING) that choose their transmit audio. With the microphone chosen, the radio would send the sound of the shack, so the Pi reads them before it keys, and refuses if they are wrong:
+
+| Modes | Must be REAR | Must be USB |
+|---|---|---|
+| LSB, USB | SSB MOD SOURCE (`EX010111`) | REAR SELECT (`EX010112`) |
+| AM, AM-N | AM MOD SOURCE (`EX010211`) | REAR SELECT (`EX010213`) |
+| FM, FM-N | FM MOD SOURCE (`EX010310`) | REAR SELECT (`EX010312`) |
+| DATA-L, DATA-U, DATA-FM, DATA-FM-N | DATA MOD SOURCE (`EX010413`) | REAR SELECT (`EX010414`) |
+
+All were right on the radio on 2026-12-16. Transmitting has been tried on it only in DATA-U.
+
+- CW, RTTY and PSK have no such setting, because the radio makes the signal itself. Keying puts it in transmit, but the Pi can't send Morse yet, and its audio isn't used. RTTY sends a steady carrier.
+- AM and FM send a carrier even when there is no sound.
+- Changing mode during a transmission still stops it.
+- The client must be sending transmit audio in every mode, even CW: the Pi uses it to know that the link is alive.
 
 ## Tests on the radio
 

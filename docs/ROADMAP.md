@@ -22,16 +22,21 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Pico to Pi 4B link: USB CDC with Colin's packet format, so `YaesuAccScope` runs unchanged on the Pi
 - [x] Firmware builds for Pico 1 (RP2040) as well as Pico 2W, via `PICO_BOARD`
 - [ ] Martin: check levels and timings on the FTdx101D with a scope
-- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, 470 ohm series, heartbeat link 11-12
-- [ ] PIO + DMA capture with CS-rise frame end and triple buffering
-- [ ] USB CDC output: packets, status text, `2`/`3`/`i` commands
-- [ ] Edge counting with PWM slices
-- [ ] Self-test: replay Colin's captures through a second state machine, compare byte for byte
-- [ ] Live test on the radio; settle the sampling edge; 12-hour soak
+- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, GP20 CNT RX (ACC 11), GP21 CNT TX (ACC 12), 470 ohm series, no link wire between 11 and 12; pin 8 (13.8 V) insulated
+- [x] Pico 2W connected to the Pi 4B and flashed; the Pi builds the firmware too
+- [x] PIO + DMA capture with CS-rise frame end and triple buffering
+- [x] USB CDC output: packets, status text, `2`/`3`/`i` commands
+- [x] Heartbeat link in firmware, so the radio streams only while the Pico is connected to the Pi (checked against the simulated radio)
+- [x] Edge counting with PWM slices (checked on DATA1 at 100,000 a second; the 2 MHz clock waits for the radio)
+- [x] Self-test: a second state machine plays the radio, compare byte for byte. One hour on 2026-12-16: 89,999 frames, none missing, no wrong bytes
+- [x] Read the Pico on the Pi with `YaesuAccScope` 0.4.1: frames and status
+- [ ] Finished unit: hardware UART to the Pi in place of USB (GP16 to GP19 kept free for it)
+- [ ] Live test on the radio; confirm falling-edge sampling; 12-hour soak
 
 ## Phase 3: Pi 4B server
 - [ ] Protocol library: message types and encode/decode, with unit tests
-- [ ] Spectrum input from the Pico
+- [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
+- [ ] Spectrum in 101Cats (Martin, 2026-12-16: after the browser page)
 - [x] Receive-only test server: live status and receive audio on a web page
 - [x] Network CAT for WSJT-X (Hamlib rigctl): VFO A frequency and mode, transmit locked by default
 - [x] Transmit audio and keying with safety stops, tested at 5 W into a dummy load ([transmit.md](transmit.md))
@@ -55,6 +60,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Auto Information over raw CAT, for each program that asks for it
 - [ ] Choose and try a virtual COM port driver on Windows
 - [ ] Morse keying over the network (`KY`), which needs its own transmit checks because it has no audio
+- [ ] Review the transmit lockouts in the client and server with Martin: they are hard to notice when transmit fails. Show the reason where it is seen, and look at which locks are needed
 - [x] Bi-directional audio over USB audio
 - [ ] Network server: client sessions, multiplexing CAT, audio and spectrum
 - [x] Run as a systemd service; deployment script in `tools/` ([pi-setup.md](pi-setup.md))

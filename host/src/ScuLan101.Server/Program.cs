@@ -9,10 +9,10 @@ using ScuLan101.Protocol;
 namespace ScuLan101.Server;
 
 /// <summary>
-/// Serves the dashboard, the radio's audio to and from the Windows client, and a Hamlib
+/// Serves the dashboard, the radio's spectrum from the Pico 2W, the radio's audio to and from the Windows client, and a Hamlib
 /// rigctl connection for programs such as WSJT-X. Transmit is locked off by default; see
 /// <see cref="TransmitControl"/>. Raw Yaesu CAT has its own port. Still to come: the SCU-LAN10
-/// protocol, and spectrum frames from the Pico 2W.
+/// protocol.
 /// </summary>
 internal static class Program
 {
@@ -52,16 +52,22 @@ internal static class Program
         builder.Services.AddSingleton<UdpAudio>();
         builder.Services.AddHostedService(services => services.GetRequiredService<UdpAudio>());
 
+        builder.Services.AddSingleton<SpectrumLink>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<SpectrumLink>());
+
         WebApplication app = builder.Build();
         app.UseWebSockets();
         _ = app.Services.GetRequiredService<Accounts>();
         Dashboard.Map(app);
-        app.MapGet("/status", (AudioCapture audio, CatLink cat, TransmitControl transmit, TransmitAudio transmitAudio) => Results.Json(new
+        SpectrumPage.Map(app);
+        app.MapGet("/status", (AudioCapture audio, CatLink cat, TransmitControl transmit, TransmitAudio transmitAudio,
+            SpectrumLink spectrum) => Results.Json(new
         {
             radio = cat.Status,
             audio = new { running = audio.Running, blocks = audio.Blocks, overruns = audio.Overruns },
             transmit = transmit.Describe(),
             transmitAudio = transmitAudio.Describe(),
+            spectrum = spectrum.Now,
         }));
 
         // Stopping is always allowed, from anywhere on the network.
@@ -237,7 +243,7 @@ internal static class Program
         return origin is not null && origin != $"{context.Request.Scheme}://{context.Request.Host}";
     }
 
-    private static bool IsAcceptable(HttpContext context)
+    internal static bool IsAcceptable(HttpContext context)
     {
         bool foreignPage = IsForeignPage(context);
         if (context.WebSockets.IsWebSocketRequest && !foreignPage)
@@ -399,7 +405,7 @@ internal static class Program
             client, buffer.Format, buffer.TargetMs, stats.Gaps, stats.BlocksLost, receiver.GetStats());
     }
 
-    private static async Task LogReportsUntilCloseAsync(WebSocket socket, IPAddress? remote, ILogger logger,
+    internal static async Task LogReportsUntilCloseAsync(WebSocket socket, IPAddress? remote, ILogger logger,
         CancellationTokenSource stop)
     {
         byte[] message = new byte[1024];

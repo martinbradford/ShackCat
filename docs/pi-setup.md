@@ -32,6 +32,15 @@ Transmit starts locked unless `SCULAN101_TX_ENABLE=1` is in `tools/env.local.sh`
 
 Cutting the Pi's power in the middle of a transmission leaves only the radio's own time-out timer to stop it.
 
+## A spare memory card
+
+To copy the running Pi onto another card, put that card in a USB reader on the Pi, with no other USB disk connected. Everything on it is erased.
+
+1. `sudo tools/copy-card.sh` makes the copy and compares it.
+2. `sudo tools/check-card.py` reads every file again from both cards, checks them against Debian's own checksums, and repairs the copy.
+
+Shut the Pi down, then swap the cards. On 2026-12-16 the Pi moved this way from a 16 GB card from 2015, which had begun to give back wrong data without reporting an error.
+
 ## What isn't in the repository
 
 - `tools/env.local.sh`, which step 5 recreates

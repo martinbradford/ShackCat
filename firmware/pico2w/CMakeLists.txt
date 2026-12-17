@@ -26,20 +26,48 @@ set(CMAKE_CXX_STANDARD 17)
 
 pico_sdk_init()
 
-add_executable(scu_lan101_pico
-    src/main.c
-)
+# scu_lan101_pico     - the firmware
+# scu_lan101_selftest - the same, capturing a simulated radio it makes itself. It
+#                       DRIVES the ACC pins: never run it wired to the radio.
+foreach(target scu_lan101_pico scu_lan101_selftest)
+    add_executable(${target}
+        src/main.c
+        src/capture.c
+        src/edges.c
+        src/heartbeat.c
+    )
+    pico_generate_pio_header(${target} ${CMAKE_CURRENT_LIST_DIR}/src/acc.pio)
 
-target_link_libraries(scu_lan101_pico
-    pico_stdlib
-)
+    target_compile_options(${target} PRIVATE
+        $<$<COMPILE_LANGUAGE:C>:-Wall>
+    )
+    target_compile_definitions(${target} PRIVATE
+        # Room for three whole frames, so a slow moment on the Pi doesn't lose one.
+        CFG_TUD_CDC_TX_BUFSIZE=16384
+        # Colin's YaesuAccScope opens the port with DTR off; send regardless.
+        PICO_STDIO_USB_CONNECTION_WITHOUT_DTR=1
+    )
+    target_link_libraries(${target}
+        pico_stdlib
+        pico_flash
+        hardware_dma
+        hardware_flash
+        hardware_pio
+        hardware_pwm
+        hardware_watchdog
+    )
 
-# The LED on Pico W / Pico 2W boards hangs off the CYW43 Wi-Fi chip. Anything
-# that needs the CYW43 must stay inside this condition so plain Pico boards build.
-if(PICO_CYW43_SUPPORTED)
-    target_link_libraries(scu_lan101_pico pico_cyw43_arch_none)
-endif()
+    # The LED on Pico W / Pico 2W boards hangs off the CYW43 Wi-Fi chip. Anything
+    # that needs the CYW43 must stay inside this condition so plain Pico boards build.
+    if(PICO_CYW43_SUPPORTED)
+        target_link_libraries(${target} pico_cyw43_arch_none)
+    endif()
 
-pico_enable_stdio_usb(scu_lan101_pico 1)
-pico_enable_stdio_uart(scu_lan101_pico 0)
-pico_add_extra_outputs(scu_lan101_pico)
+    pico_enable_stdio_usb(${target} 1)
+    pico_enable_stdio_uart(${target} 0)
+    pico_add_extra_outputs(${target})
+endforeach()
+
+target_compile_definitions(scu_lan101_pico PRIVATE SELF_TEST=0)
+target_compile_definitions(scu_lan101_selftest PRIVATE SELF_TEST=1)
+target_sources(scu_lan101_selftest PRIVATE src/self_test.c)

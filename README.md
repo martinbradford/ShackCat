@@ -5,7 +5,7 @@ A home-grown replacement for the Yaesu SCU-LAN10 network interface, built for th
 ## Architecture
 
 ```
-FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB/UART/Wi-Fi TBD)──┐
+FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB, later UART)─────┐
 FTdx101D ──USB (CAT + audio)───────────────────────────────►  Pi 4B ──LAN──► Clients (e.g. 101Cats)
 ```
 
@@ -64,7 +64,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_CAT_PORT` | (none) | Serial device for CAT, e.g. `/dev/ttyUSB0` |
 | `SCULAN101_CAT_BAUD` | `38400` | CAT baud rate |
 | `SCULAN101_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
-| `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link, e.g. `/dev/ttyACM0` |
+| `SCULAN101_PICO_PORT` | (none) | Serial device for the Pico 2W link. Best its name under `/dev/serial/by-id/`. See [docs/spectrum.md](docs/spectrum.md) |
 | `SCULAN101_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
 | `SCULAN101_WEB_PORT` | `8080` | Port of the dashboard and the audio. The enhanced audio link uses the same number over UDP |
 | `SCULAN101_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl" |

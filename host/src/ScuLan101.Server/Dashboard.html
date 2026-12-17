@@ -32,7 +32,7 @@ th, td { text-align: left; padding: .35rem .8rem .35rem 0; border-top: 1px solid
 td.result { min-width: 13rem; } td.n, th.n { text-align: right; white-space: nowrap; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin: 0; } dt { color: var(--soft); } dd { margin: 0; }
 dialog { background: var(--card); color: var(--text); border: 1px solid #55626d; border-radius: .6rem; width: min(26rem, 92vw); padding: 1.2rem; } dialog::backdrop { background: #000a; }
-dialog h2 { color: var(--text); font-size: 1.15rem; } label { display: block; margin-top: .7rem; }
+a { color: #8ec2ff; } dialog h2 { color: var(--text); font-size: 1.15rem; } label { display: block; margin-top: .7rem; }
 input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-radius: .4rem; border: 1px solid #55626d; background: #0c0f12; color: var(--text); }
 #offline { background: #5a1717; padding: .6rem 1rem; border-radius: .4rem; margin-bottom: 1rem; }
 [hidden] { display: none !important; }
@@ -71,6 +71,11 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
   <section class="wide" aria-labelledby="h-recent">
     <h2 id="h-recent">Recent transmissions</h2>
     <div class="scroll" id="recent" tabindex="0" role="region" aria-labelledby="h-recent"></div>
+  </section>
+  <section aria-labelledby="h-spectrum">
+    <h2 id="h-spectrum">Spectrum</h2>
+    <p id="spectrum"></p>
+    <p><a href="/spectrum" target="_blank">Open the live spectrum</a></p>
   </section>
   <section aria-labelledby="h-audio">
     <h2 id="h-audio">Audio</h2>
@@ -218,6 +223,10 @@ function showStatus(s) {
     + `Limits: ${t.maximumWatts} W, ${t.maximumSeconds} s each time. Last event: ${t.lastEvent.split(';')[0]}.`;
   $('lock').textContent = t.enabled ? 'Lock transmit' : 'Unlock transmit…';
   $('lock').dataset.unlock = t.enabled ? '' : 'yes';
+
+  const sp = s.spectrum;
+  $('spectrum').textContent = sp.framesPerSecond ? `Receiving, ${sp.framesPerSecond} rows a second` : sp.message[0].toUpperCase() + sp.message.slice(1) + '.';
+  $('spectrum').className = sp.framesPerSecond ? 'good' : 'warn';
 
   list('audio', [
     ['From the radio', s.audio.running ? `Running, ${s.audio.overruns} interruptions` : 'Stopped', s.audio.running ? 'good' : 'warn'],

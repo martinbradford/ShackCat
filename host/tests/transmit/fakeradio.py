@@ -22,10 +22,10 @@ with open(folder + '/port', 'w') as f:
     f.write(os.ttyname(slave))
 os.close(slave)
 
-state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '0', 'PC': '100', 'FT': '0', 'ST': '0', 'MD1': 'C', 'AG0': '045', 'AN0': '1', 'EX030111': '3', 'KM1': 'CQ TEST',
+state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '0', 'PC': '100', 'FT': '0', 'ST': '0', 'MD1': 'C', 'AG0': '045', 'AN0': '1', 'EX030111': '3', 'EX010111': '1', 'EX010112': '1', 'EX010211': '1', 'EX010213': '1', 'EX010310': '1', 'EX010312': '1', 'EX010413': '1', 'EX010414': '1', 'KM1': 'CQ TEST',
          'PS': '1', 'VS': '0', 'KS': '020', 'SH0': '017', 'NA0': '0', 'AC': '000', 'AI': '0', 'VX': '0', 'MX': '0',
          'ID': '0681', 'RM4': '011000', 'RM5': '022000', 'RM6': '033000'}
-LONG_NAMES = ('MD0', 'MD1', 'SM0', 'RM4', 'RM5', 'RM6', 'AG0', 'AN0', 'SH0', 'NA0', 'EX030111', 'KM1')
+LONG_NAMES = ('MD0', 'MD1', 'SM0', 'RM4', 'RM5', 'RM6', 'AG0', 'AN0', 'SH0', 'NA0', 'KM1')
 mode = 'ok'
 previous = 0
 handled = 0
@@ -71,9 +71,9 @@ def handle(command):
             state['AI'] = '0'
             previous = 0
         return
-    name = next((n for n in LONG_NAMES if command.startswith(n)), command[:2])
+    name = next((n for n in LONG_NAMES if command.startswith(n)), command[:8] if command.startswith('EX') else command[:2])
     value = command[len(name):]
-    if name not in state and name in ('ZZ', 'EX'):
+    if name not in state and name[:2] in ('ZZ', 'EX'):
         os.write(master, b'?;')
         return
     if command == 'IF':

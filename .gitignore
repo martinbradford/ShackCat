@@ -17,6 +17,7 @@ publish/
 
 # Firmware (CMake / Pico SDK)
 firmware/**/build/
+firmware/**/build-*/
 *.uf2
 *.elf
 *.bin

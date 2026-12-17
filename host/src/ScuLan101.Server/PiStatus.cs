@@ -8,9 +8,11 @@ namespace ScuLan101.Server;
 internal sealed class PiStatus : BackgroundService
 {
     private static readonly TimeSpan _checkInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _busyInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _commandLimit = TimeSpan.FromSeconds(5);
 
     private int? _powerFlags;
+    private double _busy = double.NaN;
     private volatile bool _canShutDown;
 
     public bool CanShutDown => _canShutDown;
@@ -18,10 +20,11 @@ internal sealed class PiStatus : BackgroundService
     public object Describe()
     {
         (double? memory, double? disk) = (MemoryUsed(), DiskUsed());
+        double busy = Volatile.Read(ref _busy);
         return new
         {
             temperature = ReadNumber("/sys/class/thermal/thermal_zone0/temp") / 1000,
-            load = ReadNumber("/proc/loadavg") * 100 / Environment.ProcessorCount,
+            load = double.IsNaN(busy) ? (double?)null : busy,
             memory,
             disk,
             upSeconds = Environment.TickCount64 / 1000,
@@ -40,7 +43,48 @@ internal sealed class PiStatus : BackgroundService
         return code == 0 ? null : $"the Pi refused: {output.Trim()}";
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        return Task.WhenAll(WatchBusyAsync(stoppingToken), WatchPowerAsync(stoppingToken));
+    }
+
+    /// <summary>
+    /// Measures how much of the time all the processor cores were busy. The system's load average
+    /// isn't that: it counts waiting tasks at instants 5 s apart, so this server's regular work,
+    /// every few milliseconds, makes it wander up and down.
+    /// </summary>
+    private async Task WatchBusyAsync(CancellationToken stoppingToken)
+    {
+        (double idle, double total)? before = ReadProcessorTimes();
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            await Task.Delay(_busyInterval, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            (double idle, double total)? now = ReadProcessorTimes();
+            bool known = before is not null && now is not null && now.Value.total > before.Value.total;
+            Volatile.Write(ref _busy, known
+                ? Math.Clamp(100 * (1 - ((now!.Value.idle - before!.Value.idle) / (now.Value.total - before.Value.total))), 0, 100)
+                : double.NaN);
+            before = now;
+        }
+    }
+
+    private static (double Idle, double Total)? ReadProcessorTimes()
+    {
+        try
+        {
+            // user, nice, system, idle, waiting for the disk, interrupts (two kinds), stolen
+            double[] times = [.. File.ReadLines("/proc/stat").First().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Skip(1).Take(8).Select(text => double.Parse(text, CultureInfo.InvariantCulture))];
+            return (times[3] + times[4], times.Sum());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException
+            or InvalidOperationException or IndexOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    private async Task WatchPowerAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {

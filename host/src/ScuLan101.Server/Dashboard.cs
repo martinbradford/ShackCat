@@ -11,7 +11,7 @@ internal static class Dashboard
 {
     private const string Cookie = "sculan101";
     private static readonly DateTimeOffset _started = System.Diagnostics.Process.GetCurrentProcess().StartTime;
-    private static readonly string _html = ReadPage();
+    private static readonly string _html = ReadPage("Dashboard.html");
 
     private sealed record SignInRequest(string? Password);
 
@@ -24,12 +24,7 @@ internal static class Dashboard
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/", (HttpContext context) =>
-        {
-            context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
-            context.Response.Headers.CacheControl = "no-cache";
-            return Results.Content(_html, "text/html; charset=utf-8");
-        });
+        app.MapGet("/", (HttpContext context) => ShowPage(context, _html));
 
         RouteGroupBuilder open = app.MapGroup("/api");
         open.AddEndpointFilter(async (context, next) => Program.IsForeignPage(context.HttpContext)
@@ -197,10 +192,17 @@ internal static class Dashboard
         return plus < 0 ? "unknown" : full[(plus + 1)..Math.Min(full.Length, plus + 8)];
     }
 
-    private static string ReadPage()
+    internal static IResult ShowPage(HttpContext context, string html)
     {
-        using Stream stream = typeof(Dashboard).Assembly.GetManifestResourceStream("Dashboard.html")
-            ?? throw new InvalidOperationException("Dashboard.html is missing from the build");
+        context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+        context.Response.Headers.CacheControl = "no-cache";
+        return Results.Content(html, "text/html; charset=utf-8");
+    }
+
+    internal static string ReadPage(string name)
+    {
+        using Stream stream = typeof(Dashboard).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"{name} is missing from the build");
         using StreamReader reader = new(stream);
         return reader.ReadToEnd();
     }
