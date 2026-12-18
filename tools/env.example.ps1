@@ -6,6 +6,7 @@ $env:PICO_SDK_PATH = "<path to pico-sdk>"
 # Audio client (its window saves these for you)
 # $env:SCULAN101_SERVER = "<Pi address>:8080"
 # $env:SCULAN101_OUTPUT_DEVICE = "<sound output name>"
+# $env:SCULAN101_RX_CHANNEL = "left"
 # $env:SCULAN101_BUFFER_MS = "60"
 # $env:SCULAN101_AUDIO_LINK = "tcp"
 # $env:SCULAN101_RX_FORMAT = "full"

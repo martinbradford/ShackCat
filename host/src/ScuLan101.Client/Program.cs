@@ -17,7 +17,7 @@ internal static class Program
         ThreadPool.GetMinThreads(out int workers, out int completions);
         ThreadPool.SetMinThreads(Math.Max(workers, 32), Math.Max(completions, 32));
         ApplicationConfiguration.Initialize();
-        using MainForm form = new();
+        using MainForm form = new(new ClientProfiles(ClientProfiles.DefaultPath));
         Application.Run(form);
     }
 }

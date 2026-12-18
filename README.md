@@ -41,7 +41,7 @@ dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contai
 
 **Server (on the Pi):** install it with `tools/install-server.sh`, then open the dashboard at `http://<Pi address>:8080` in a browser on the LAN. See [docs/dashboard.md](docs/dashboard.md). Don't expose the port to the internet.
 
-**Audio client (on Windows):** double-click `tools/run-client.cmd`, which builds and starts `ScuLan101.Client`. Needs the .NET 10 SDK.
+**Audio client (on Windows):** double-click `tools/run-client.cmd`, which builds and starts `ScuLan101.Client`. Needs the .NET 10 SDK. Its four profile buttons keep the settings for different places: see [docs/client-profiles.md](docs/client-profiles.md).
 
 **Firmware:** see [firmware/pico2w/README.md](firmware/pico2w/README.md).
 
@@ -81,6 +81,8 @@ All paths in the repository are relative. Anything that differs between machines
 |----------|---------|---------|
 | `SCULAN101_SERVER` | (none) | Address and web port of the Pi, e.g. `<Pi address>:8080` |
 | `SCULAN101_OUTPUT_DEVICE` | Windows default | Name of the sound output to play through |
+| `SCULAN101_RX_CHANNEL` | `left` | Receive channel to play: `left`, `right` or `both`. Set by the client's **Channel** box |
+| `SCULAN101_RAW_CAT_PORT` | `4534` | The Pi's port for raw Yaesu CAT. It has no box in the window |
 | `SCULAN101_BUFFER_MS` | `60` | Audio held ready to cover pauses, 20 to 500 ms. Used for transmit audio too |
 | `SCULAN101_AUDIO_LINK` | `tcp` | How the client carries audio: `tcp` for the original link or `udp` for the enhanced one. Set by the client's **Audio link** box |
 | `SCULAN101_REPEAT_MS` | `80` | Over UDP, how far behind each block of received audio its repeat comes, 20 to 200 ms, but at most half the buffer. Set by the client's **Repeat** box |

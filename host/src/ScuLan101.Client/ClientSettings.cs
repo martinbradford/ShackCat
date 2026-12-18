@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using ScuLan101.Protocol;
 
 namespace ScuLan101.Client;
@@ -6,6 +9,7 @@ namespace ScuLan101.Client;
 /// This PC's settings, kept in the Windows user's environment variables like the rest of
 /// the project's machine-specific settings. The window saves changes back to them.
 /// </summary>
+/// <remarks>Every public property here is also part of a saved profile (<see cref="ClientProfiles"/>).</remarks>
 internal sealed class ClientSettings
 {
     private const string ServerName = "SCULAN101_SERVER";
@@ -22,8 +26,14 @@ internal sealed class ClientSettings
     private const string CatComPortName = "SCULAN101_CAT_COM_PORT";
     private const string RawCatPortName = "SCULAN101_RAW_CAT_PORT";
     private const string BufferName = "SCULAN101_BUFFER_MS";
+    private const string ChannelName = "SCULAN101_RX_CHANNEL";
 
     public const int MaximumSilenceMs = 10000;
+
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false) },
+    };
 
     public string Server { get; set; } = "";
     public string OutputDevice { get; set; } = "";
@@ -32,7 +42,10 @@ internal sealed class ClientSettings
     public string CatComPort { get; set; } = "";
 
     /// <summary>The Pi's TCP port for raw CAT.</summary>
-    public int RawCatPort { get; init; }
+    public int RawCatPort { get; set; }
+
+    /// <summary>Which of the radio's receive channels to play.</summary>
+    public ChannelChoice Channel { get; set; }
 
     public AudioLink Link { get; set; }
     public AudioFormat ReceiveFormat { get; set; }
@@ -55,13 +68,19 @@ internal sealed class ClientSettings
 
     public static ClientSettings Load()
     {
-        return new ClientSettings
+        ClientSettings settings = new()
         {
             Server = Environment.GetEnvironmentVariable(ServerName)?.Trim() ?? "",
             OutputDevice = Environment.GetEnvironmentVariable(OutputName) ?? "",
             TransmitInput = Environment.GetEnvironmentVariable(TransmitInputName) ?? "",
             CatComPort = Environment.GetEnvironmentVariable(CatComPortName)?.Trim() ?? "",
             RawCatPort = int.TryParse(Environment.GetEnvironmentVariable(RawCatPortName), out int rawCatPort) ? rawCatPort : 4534,
+            Channel = Environment.GetEnvironmentVariable(ChannelName)?.Trim().ToUpperInvariant() switch
+            {
+                "RIGHT" => ChannelChoice.Right,
+                "BOTH" => ChannelChoice.Both,
+                _ => ChannelChoice.Left,
+            },
             Link = string.Equals(Environment.GetEnvironmentVariable(LinkName)?.Trim(), "udp", StringComparison.OrdinalIgnoreCase)
                 ? AudioLink.Udp
                 : AudioLink.Tcp,
@@ -69,19 +88,56 @@ internal sealed class ClientSettings
             TransmitFormat = LoadFormat(TransmitFormatName),
             SkipSilence = Environment.GetEnvironmentVariable(SkipSilenceName)?.Trim() != "0",
             BufferMs = int.TryParse(Environment.GetEnvironmentVariable(BufferName), out int milliseconds)
-                ? Math.Clamp(milliseconds, 20, 500)
+                ? milliseconds
                 : 60,
             AcceptedSilenceMs = int.TryParse(Environment.GetEnvironmentVariable(SilenceName), out int silence)
-                ? Math.Clamp(silence, 0, MaximumSilenceMs)
+                ? silence
                 : 500,
             SmallestMs = int.TryParse(Environment.GetEnvironmentVariable(SmallestName), out int smallest)
-                ? Math.Clamp(smallest, 40, 500)
+                ? smallest
                 : 40,
             RepeatMs = int.TryParse(Environment.GetEnvironmentVariable(RepeatName), out int repeat)
-                ? Math.Clamp(repeat, AudioPacket.ShortestRepeatMs, AudioPacket.LongestRepeatMs)
+                ? repeat
                 : 80,
             AutomaticBuffer = Environment.GetEnvironmentVariable(AutomaticName)?.Trim() != "0",
         };
+        settings.KeepInRange();
+        return settings;
+    }
+
+    public JsonObject ToJson()
+    {
+        return JsonSerializer.SerializeToNode(this, _json)!.AsObject();
+    }
+
+    /// <summary>
+    /// A copy of these settings, changed to the saved ones. A setting that was added to the
+    /// program after they were saved keeps its present value.
+    /// </summary>
+    public ClientSettings With(JsonObject saved)
+    {
+        JsonObject merged = ToJson();
+        foreach (KeyValuePair<string, JsonNode?> setting in saved)
+        {
+            if (setting.Value is not null && merged.ContainsKey(setting.Key))
+            {
+                merged[setting.Key] = setting.Value.DeepClone();
+            }
+        }
+
+        ClientSettings settings = merged.Deserialize<ClientSettings>(_json)!;
+        settings.KeepInRange();
+        return settings;
+    }
+
+    /// <summary>The variables and the profiles can both be edited by hand.</summary>
+    private void KeepInRange()
+    {
+        RawCatPort = Math.Clamp(RawCatPort, 1, 65535);
+        BufferMs = Math.Clamp(BufferMs, 20, 500);
+        AcceptedSilenceMs = Math.Clamp(AcceptedSilenceMs, 0, MaximumSilenceMs);
+        SmallestMs = Math.Clamp(SmallestMs, 40, 500);
+        RepeatMs = Math.Clamp(RepeatMs, AudioPacket.ShortestRepeatMs, AudioPacket.LongestRepeatMs);
     }
 
     public void Save()
@@ -90,6 +146,8 @@ internal sealed class ClientSettings
         SaveOne(OutputName, OutputDevice);
         SaveOne(TransmitInputName, TransmitInput);
         SaveOne(CatComPortName, CatComPort);
+        SaveOne(RawCatPortName, RawCatPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveOne(ChannelName, Channel.ToString().ToLowerInvariant());
         SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
         SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
         SaveOne(ReceiveFormatName, ReceiveFormat == AudioFormat.Narrow ? "narrow" : "full");

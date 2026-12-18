@@ -28,14 +28,23 @@ internal sealed class CatBridge
     private volatile string _state = "Starting";
     private volatile bool _reportsWanted;
 
-    public CatBridge(string portName, string host, int piPort)
+    /// <param name="reportsWanted">True if the program asked the last bridge on this COM port for reports.</param>
+    public CatBridge(string portName, string host, int piPort, bool reportsWanted)
     {
+        _reportsWanted = reportsWanted;
         _portName = portName;
         _host = host;
         _piPort = piPort;
     }
 
     public string State => _state;
+    public string PortName => _portName;
+    public bool ReportsWanted => _reportsWanted;
+
+    public bool Joins(string portName, string host, int piPort)
+    {
+        return portName == _portName && host == _host && piPort == _piPort;
+    }
 
     public async Task RunAsync(CancellationToken stop)
     {

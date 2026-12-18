@@ -43,6 +43,7 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Transmit from WSJT-X on Windows through the Pi
 - [x] Windows audio client: runs on the laptop over Wi-Fi, feeding WSJT-X
 - [x] Radio power button in the Windows client
+- [x] Four saved profiles in the Windows client, for switching between places ([client-profiles.md](client-profiles.md)). Not yet tried on the laptop
 - [ ] Control of several clients (Martin's request):
   - one client at a time holds transmit and CAT control, with explicit take and release
   - each client can be set to receive only

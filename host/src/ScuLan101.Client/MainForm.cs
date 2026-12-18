@@ -53,7 +53,11 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
     private readonly HttpClient _powerHttp = new(new SocketsHttpHandler { UseProxy = false });
-    private readonly ClientSettings _settings = ClientSettings.Load();
+    private readonly Button[] _profileButtons = new Button[ClientProfiles.Count];
+    private readonly ToolTip _tips = new();
+    private readonly ClientProfiles _profiles;
+
+    private ClientSettings _settings = ClientSettings.Load();
 
     private JitterBuffer? _buffer;
     private AudioReceiver? _receiver;
@@ -69,8 +73,9 @@ internal sealed class MainForm : Form
     private bool _askingStatus;
     private string? _powerNote;
 
-    public MainForm()
+    public MainForm(ClientProfiles profiles)
     {
+        _profiles = profiles;
         Text = "SCU-LAN101 audio";
         Font = new Font("Segoe UI", 10F);
         _frequency.Font = new Font("Segoe UI", 22F);
@@ -85,8 +90,13 @@ internal sealed class MainForm : Form
         buttons.Controls.AddRange([_start, _power, _reset, _stopTransmit]);
 
         TableLayoutPanel table = new() { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
-        table.Controls.Add(_frequency, 0, 0);
-        table.SetColumnSpan(_frequency, 2);
+        TableLayoutPanel top = new() { AutoSize = true, ColumnCount = 2, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        top.Controls.Add(_frequency, 0, 0);
+        top.Controls.Add(MakeProfileButtons(), 1, 0);
+        table.Controls.Add(top, 0, 0);
+        table.SetColumnSpan(top, 2);
         AddRow(table, "Radio", _radio);
         AddRow(table, "Pi address", _server);
         AddRow(table, "Play through", _output);
@@ -126,31 +136,16 @@ internal sealed class MainForm : Form
         _comPort.Width = 340;
         _linkChoice.Width = 340;
         _linkChoice.Items.AddRange(["Original (TCP)", "Enhanced (UDP, repeats each block)"]);
-        _linkChoice.SelectedIndex = (int)_settings.Link;
         foreach (ComboBox format in (ComboBox[])[_receiveFormat, _transmitFormat])
         {
             format.Width = 340;
             format.Items.AddRange(["Full (48 kHz)", "Narrow (12 kHz, for slow links)"]);
         }
 
-        _receiveFormat.SelectedIndex = (int)_settings.ReceiveFormat;
-        _transmitFormat.SelectedIndex = (int)_settings.TransmitFormat;
-        _skipSilence.Checked = _settings.SkipSilence;
-        _server.Text = _settings.Server;
-        _bufferMs.Value = _settings.BufferMs;
-        _automatic.Checked = _settings.AutomaticBuffer;
-        _bufferMs.Enabled = !_automatic.Checked;
-        _silence.Value = _settings.AcceptedSilenceMs;
-        _smallest.Value = _settings.SmallestMs;
-        _repeat.Value = _settings.RepeatMs;
-        _repeat.Enabled = _settings.Link == AudioLink.Udp;
-        _silence.Enabled = _automatic.Checked;
-        _smallest.Enabled = _automatic.Checked;
         _channel.Items.AddRange([ChannelChoice.Left, ChannelChoice.Right, ChannelChoice.Both]);
-        _channel.SelectedIndex = 0;
+        ShowSettings();
         LoadOutputs();
         LoadInputs();
-        LoadComPorts();
 
         _start.Click += (_, _) => StartOrStop();
         _reset.Click += (_, _) => ResetCounts();
@@ -171,7 +166,11 @@ internal sealed class MainForm : Form
         _comPort.SelectionChangeCommitted += (_, _) => SaveComPort();
         _catTimer.Tick += (_, _) => _cat.Text = _bridge?.State ?? "Off";
         _catTimer.Start();
-        Shown += (_, _) => StartBridge();
+        Shown += (_, _) =>
+        {
+            StartBridge();
+            LoadProfiles();
+        };
         _send.CheckedChanged += (_, _) => StartOrStopSending();
         _power.Click += async (_, _) => await ChangePowerAsync();
         _stopTransmit.Click += async (_, _) => await StopTransmittingAsync();
@@ -192,6 +191,7 @@ internal sealed class MainForm : Form
             _catTimer.Dispose();
             _http.Dispose();
             _powerHttp.Dispose();
+            _tips.Dispose();
         }
 
         base.Dispose(disposing);
@@ -204,6 +204,216 @@ internal sealed class MainForm : Form
         table.Controls.Add(new Label { Text = name, AutoSize = true, Margin = new Padding(3, 8, 12, 3) }, 0, row);
         control.Margin = new Padding(3, control is Label ? 8 : 4, 3, 3);
         table.Controls.Add(control, 1, row);
+    }
+
+    /// <summary>Two rows beside the frequency, so that the window stays about as tall.</summary>
+    private TableLayoutPanel MakeProfileButtons()
+    {
+        TableLayoutPanel panel = new() { AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
+        for (int i = 0; i < ClientProfiles.Count; i++)
+        {
+            int slot = i;
+            Button button = new() { Size = new Size(140, 30), Margin = new Padding(3, 2, 3, 2), AutoEllipsis = true, UseMnemonic = false };
+            button.Click += (_, _) => LoadProfile(slot);
+            button.MouseUp += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Right && button.ClientRectangle.Contains(e.Location))
+                {
+                    SaveProfile(slot);
+                }
+            };
+            _tips.SetToolTip(button, "Left click: load. Right click: save current settings.");
+            _profileButtons[slot] = button;
+            panel.Controls.Add(button, i % 2, i / 2);
+        }
+
+        ShowProfileNames();
+        return panel;
+    }
+
+    private void ShowProfileNames()
+    {
+        for (int slot = 0; slot < ClientProfiles.Count; slot++)
+        {
+            _profileButtons[slot].Text = _profiles[slot]?.Name ?? $"Profile {slot + 1} (empty)";
+        }
+    }
+
+    private void LoadProfiles()
+    {
+        try
+        {
+            _profiles.Load();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Warn($"The saved profiles couldn't be read: {ex.Message}");
+        }
+
+        ShowProfileNames();
+    }
+
+    private void SaveProfile(int slot)
+    {
+        string? oldName = _profiles[slot]?.Name;
+        string message = oldName is null ? "Save the current settings as:" : $"Replace \"{oldName}\" with the current settings, as:";
+        using ProfileNameDialog dialog = new($"Save profile {slot + 1}", message, oldName ?? $"Profile {slot + 1}");
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            _profiles.Save(slot, dialog.ProfileName, ReadSettings());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn($"The profile couldn't be saved: {ex.Message}");
+        }
+
+        ShowProfileNames();
+    }
+
+    /// <summary>
+    /// Changes every setting to the saved ones. Sending transmit audio is stopped before
+    /// anything else and stays off: ending that stream makes the Pi stop transmitting. Running
+    /// receive audio is stopped for the change and started again afterwards.
+    /// </summary>
+    private void LoadProfile(int slot)
+    {
+        if (_profiles[slot] is not ClientProfiles.Profile profile)
+        {
+            MessageBox.Show(this, $"Profile {slot + 1} is empty. Right click it to save the current settings there.",
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        ClientSettings settings;
+        try
+        {
+            settings = ReadSettings().With(profile.Settings);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            Warn($"\"{profile.Name}\" can't be used: {ex.Message}");
+            return;
+        }
+
+        bool playing = _player is not null;
+        bool sending = _send.Checked;
+        _send.Checked = false;
+
+        // Listing the devices can take seconds, so do it while the old audio still plays.
+        List<string> missing = KeepPresentDevices(settings);
+        if (playing)
+        {
+            StopAudio("Stopped");
+        }
+
+        _settings = settings;
+        ShowSettings();
+        _output.SelectedIndex = Math.Max(0, _output.Items.IndexOf(settings.OutputDevice));
+        _input.SelectedIndex = Math.Max(0, _input.Items.IndexOf(settings.TransmitInput));
+        _settings.Save();
+        StartBridge();
+        _radio.Text = $"Loaded {profile.Name}";
+        if (playing)
+        {
+            StartOrStop();
+        }
+
+        if (sending)
+        {
+            _transmit.Text = "Off, because a profile was loaded";
+        }
+
+        if (missing.Count > 0)
+        {
+            Warn($"\"{profile.Name}\" was loaded, but this computer doesn't have:\n\n{string.Join("\n", missing)}");
+        }
+    }
+
+    /// <summary>Puts the devices in use now in place of any that this computer doesn't have.</summary>
+    private List<string> KeepPresentDevices(ClientSettings settings)
+    {
+        List<string> missing = [];
+        LoadOutputs();
+        LoadInputs();
+        if (settings.OutputDevice.Length > 0 && !_output.Items.Contains(settings.OutputDevice))
+        {
+            missing.Add($"{settings.OutputDevice}\nStill playing through: {_output.SelectedItem}");
+            settings.OutputDevice = (string)_output.SelectedItem!;
+        }
+
+        if (settings.TransmitInput.Length > 0 && !_input.Items.Contains(settings.TransmitInput))
+        {
+            missing.Add($"{settings.TransmitInput}\nStill sending from: {_input.SelectedItem}");
+            settings.TransmitInput = ChosenInput();
+        }
+
+        return missing;
+    }
+
+    private void Warn(string message)
+    {
+        MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    /// <summary>The settings as the window shows them, including any not yet in use.</summary>
+    private ClientSettings ReadSettings()
+    {
+        ClientSettings settings = _settings.With([]);
+        settings.Server = TryReadServer(_server.Text, out string server) ? server : _server.Text.Trim();
+        settings.OutputDevice = (string)_output.SelectedItem!;
+        settings.TransmitInput = ChosenInput();
+        settings.CatComPort = ChosenComPort();
+        settings.Channel = (ChannelChoice)_channel.SelectedItem!;
+        settings.Link = (AudioLink)_linkChoice.SelectedIndex;
+        settings.ReceiveFormat = (AudioFormat)_receiveFormat.SelectedIndex;
+        settings.TransmitFormat = (AudioFormat)_transmitFormat.SelectedIndex;
+        settings.SkipSilence = _skipSilence.Checked;
+        settings.BufferMs = (int)_bufferMs.Value;
+        settings.AutomaticBuffer = _automatic.Checked;
+        settings.AcceptedSilenceMs = (int)_silence.Value;
+        settings.SmallestMs = (int)_smallest.Value;
+        settings.RepeatMs = (int)_repeat.Value;
+        return settings;
+    }
+
+    /// <summary>All but the sound devices. Only while stopped. A new setting needs a line here and one in <see cref="ReadSettings"/>.</summary>
+    private void ShowSettings()
+    {
+        // The formats go before the check box, which saves all three when it changes.
+        _receiveFormat.SelectedIndex = (int)_settings.ReceiveFormat;
+        _transmitFormat.SelectedIndex = (int)_settings.TransmitFormat;
+        _skipSilence.Checked = _settings.SkipSilence;
+        _server.Text = _settings.Server;
+        _channel.SelectedIndex = (int)_settings.Channel;
+        _linkChoice.SelectedIndex = (int)_settings.Link;
+        _repeat.Value = _settings.RepeatMs;
+        _repeat.Enabled = _settings.Link == AudioLink.Udp;
+        _bufferMs.Value = _settings.BufferMs;
+        _automatic.Checked = _settings.AutomaticBuffer;
+        _bufferMs.Enabled = !_automatic.Checked;
+        _silence.Value = _settings.AcceptedSilenceMs;
+        _silence.Enabled = _automatic.Checked;
+        _smallest.Value = _settings.SmallestMs;
+        _smallest.Enabled = _automatic.Checked;
+
+        // Emptied first, because a filled list keeps its present choice.
+        _comPort.Items.Clear();
+        LoadComPorts();
+    }
+
+    private string ChosenInput()
+    {
+        return _input.SelectedIndex > 0 ? (string)_input.SelectedItem! : "";
+    }
+
+    private string ChosenComPort()
+    {
+        return _comPort.SelectedIndex > 0 ? (string)_comPort.SelectedItem! : "";
     }
 
     private void LoadOutputs()
@@ -263,7 +473,7 @@ internal sealed class MainForm : Form
 
     private void SaveComPort()
     {
-        _settings.CatComPort = _comPort.SelectedIndex > 0 ? (string)_comPort.SelectedItem! : "";
+        _settings.CatComPort = ChosenComPort();
         _settings.Save();
         StartBridge();
     }
@@ -271,15 +481,25 @@ internal sealed class MainForm : Form
     /// <summary>Joins the chosen COM port to the Pi, whether or not the audio is running.</summary>
     private void StartBridge()
     {
-        _stopBridge?.Cancel();
-        _stopBridge = null;
-        _bridge = null;
-        if (_settings.CatComPort.Length == 0 || !TryReadServer(_server.Text, out string server))
+        string host = TryReadServer(_server.Text, out string server) ? new Uri($"http://{server}/").Host : "";
+        bool wanted = _settings.CatComPort.Length > 0 && host.Length > 0;
+        if (wanted && _bridge?.Joins(_settings.CatComPort, host, _settings.RawCatPort) == true)
         {
             return;
         }
 
-        CatBridge bridge = new(_settings.CatComPort, new Uri($"http://{server}/").Host, _settings.RawCatPort);
+        CatBridge? last = _bridge;
+        _stopBridge?.Cancel();
+        _stopBridge = null;
+        _bridge = null;
+        if (!wanted)
+        {
+            return;
+        }
+
+        // The radio program doesn't know that it's now joined to another address.
+        CatBridge bridge = new(_settings.CatComPort, host, _settings.RawCatPort,
+            last is not null && last.PortName == _settings.CatComPort && last.ReportsWanted);
         _bridge = bridge;
         _stopBridge = new CancellationTokenSource();
         CancellationToken token = _stopBridge.Token;
@@ -331,7 +551,7 @@ internal sealed class MainForm : Form
 
     private void SaveInput()
     {
-        _settings.TransmitInput = _input.SelectedIndex > 0 ? (string)_input.SelectedItem! : "";
+        _settings.TransmitInput = ChosenInput();
         _settings.Save();
     }
 
@@ -399,7 +619,12 @@ internal sealed class MainForm : Form
         _sender = null;
         WasapiCapture? capture = _capture;
         _capture = null;
-        capture?.Dispose();
+        if (capture is not null)
+        {
+            // This waits for the sound input, and one that never finishes opening would freeze the window.
+            _ = Task.Run(capture.Dispose);
+        }
+
         _input.Enabled = true;
         _transmitFormat.Enabled = true;
         _skipSilence.Enabled = true;
@@ -665,6 +890,8 @@ internal sealed class MainForm : Form
 
     private void ApplyChannel()
     {
+        _settings.Channel = (ChannelChoice)_channel.SelectedItem!;
+        _settings.Save();
         if (_source is not null)
         {
             _source.Channel = (ChannelChoice)_channel.SelectedItem!;
