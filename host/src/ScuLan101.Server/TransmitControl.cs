@@ -318,6 +318,38 @@ internal sealed class TransmitControl : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Locks transmit, then switches the radio off even while it transmits or hasn't confirmed a
+    /// release. Returns null once it is off, or the reason the Pi can't be sure.
+    /// </summary>
+    public string? ForceRadioOff(string by)
+    {
+        lock (_lock)
+        {
+            if (_enabled)
+            {
+                _enabled = false;
+                Note(LogLevel.Information, $"locked by {by}");
+            }
+
+            Stop($"the radio was forced off by {by}");
+            string? problem = _cat.ForceSwitchOff();
+            if (problem is null)
+            {
+                // It stopped answering right after the command, so it isn't transmitting.
+                _mustUnkey = false;
+                _unconfirmed = false;
+                Note(LogLevel.Warning, $"radio forced off by {by}");
+            }
+            else
+            {
+                Note(LogLevel.Error, $"forcing the radio off for {by} failed: {problem}");
+            }
+
+            return problem;
+        }
+    }
+
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         return Task.Factory.StartNew(() => Watch(stoppingToken), CancellationToken.None,

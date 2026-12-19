@@ -334,6 +334,35 @@ internal sealed class CatLink : BackgroundService
         return problem;
     }
 
+    /// <summary>
+    /// Releases and switches off the radio, whatever it is doing. Returns null once a radio that
+    /// was answering stops, or the reason it can't be sure. For someone who can't see the radio.
+    /// Only <see cref="TransmitControl"/> may call this.
+    /// </summary>
+    public string? ForceSwitchOff()
+    {
+        string? problem = "the Pi has no connection to the radio's CAT port, so it couldn't send the command";
+        TryUsePort(port =>
+        {
+            bool answered = Answers(port);
+            port.Write("TX0;");
+            port.Write("PS0;");
+            problem = answered ? "the radio is still answering, so it didn't switch off"
+                : "the radio wasn't answering, so the Pi can't tell whether it is off. It sent the command anyway";
+            for (int attempt = 0; attempt < 5 && answered && problem is not null; attempt++)
+            {
+                Thread.Sleep(300);
+                problem = Answers(port) ? problem : null;
+            }
+        });
+        if (problem is null)
+        {
+            _keyed = false;
+        }
+
+        return problem;
+    }
+
     private bool Answers(SerialPort port)
     {
         try

@@ -68,7 +68,7 @@ start_radio()
 start_server(60, **extra)
 
 # The password
-guarded = ('/transmit/unlock', '/clients/level', '/server/restart', '/pi/shutdown', '/password')
+guarded = ('/transmit/unlock', '/clients/level', '/server/restart', '/pi/shutdown', '/password', '/power/force-off')
 answers = [api(path, {'address': '127.0.0.1', 'level': 'Blocked'})[0] for path in guarded]
 check('without a password: all refused', answers == [401] * len(guarded), answers)
 check('not signed in, set-up needed', not dashboard()['signedIn'] and dashboard()['setupNeeded'])
@@ -158,6 +158,46 @@ check('may still look, stop and lock', status()['radio']['radioOn'] and post('/t
       and api('/transmit/lock', signed_in=False)[0] == 200)
 check('let back in', set_level('127.0.0.1', 'Full') == 200 and Rig().ask('f') == '14074000')
 check('nonsense level refused', set_level('127.0.0.1', '7') == 400 and set_level('nobody', 'Full') == 400)
+
+# Forcing the radio off, for someone who can't see it
+api('/transmit/unlock')
+rig = Rig()
+audio = Audio()
+time.sleep(.6)
+check('keys', rig.key(), last_event())
+control('stuck')
+t = time.time()
+x = api('/power/force-off')
+for _ in range(40):  # the status lags: the server asks twice before deciding the radio is off
+    time.sleep(.25)
+    if not status()['radio']['radioOn']:
+        break
+check('force off while keyed and ignoring TX0: off', x[0] == 200 and not status()['radio']['radioOn'], x)
+check('sent PS0 while it transmitted', any(what == 'PS0, TX 1' for _, what in edges(t)), edges(t))
+check('and locked transmit', not status()['transmit']['enabled'])
+x = api('/pi/shutdown')
+check('no longer counts as transmitting', x[0] == 409 and 'allow-shutdown' in x[1], x)
+control('off')
+post('/power/on')
+for _ in range(60):
+    time.sleep(.25)
+    if status()['radio']['radioOn']:
+        break
+check('switches on again', status()['radio']['radioOn'])
+control('TX=0')  # it came back still keyed, as it ignored TX0
+control('dead')
+x = api('/power/force-off')
+check('radio not answering: says it cannot tell', x[0] == 409 and "can't tell" in x[1], x)
+time.sleep(1.5)  # lets the dead radio swallow the command
+control('ok')
+for _ in range(40):
+    time.sleep(.25)
+    if status()['radio']['radioOn']:
+        break
+rig.unkey()
+audio.close()
+rig.close()
+check('unlocks after forcing off', api('/transmit/unlock')[0] == 200)
 
 # Changing the password
 old = cookie
