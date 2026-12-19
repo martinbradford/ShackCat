@@ -53,7 +53,7 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
     <p id="radio">Connecting…</p>
     <p class="soft">VFO B <span id="vfoB">--</span></p>
     <div id="meters"></div>
-    <div class="row"><button id="power" disabled>Radio off</button><span id="powerNote" class="soft" role="status"></span></div>
+    <div class="row"><button id="power" disabled>Radio off</button><button id="forceOff">Force radio off</button><span id="powerNote" class="soft" role="status"></span></div>
   </section>
   <section id="tx" aria-labelledby="h-tx">
     <h2 id="h-tx">Transmit</h2>
@@ -209,6 +209,8 @@ function showStatus(s) {
   $('radio').textContent = r.radioOn ? `${r.mode}, ${r.transmitting ? 'transmitting' : 'receiving'}, set to ${r.powerWatts} W`
     : 'Switched off, or not answering';
   $('radio').className = r.radioOn ? '' : 'warn';
+  // A note from a switch that failed is out of date once the radio changes by other means.
+  if (!switching && radioOn !== r.radioOn) $('powerNote').textContent = '';
   radioOn = r.radioOn;
   if (!switching) { $('power').textContent = radioOn ? 'Radio off' : 'Radio on'; $('power').disabled = r.transmitting; }
   else if (radioOn === switching.on) { switching = null; $('powerNote').textContent = ''; }
@@ -329,6 +331,10 @@ $('power').onclick = async () => {
   const giveUp = text => { if (switching === mine) { switching = null; $('powerNote').textContent = text; } };
   if (!r.ok) giveUp(r.code === 403 ? 'This computer isn\'t allowed to do that.' : `Not switched: ${r.text}.`);
   else setTimeout(() => giveUp(on ? 'The radio hasn\'t answered: check that it has mains power.' : 'The radio is still answering.'), 20000);
+};
+$('forceOff').onclick = async () => {
+  if (await ask('Force the radio off?', 'This locks transmit, then switches the radio off even if it is transmitting or the Pi thinks it is. Everyone loses the radio until it is switched on again. Needs the password.', 'Force off')
+    && await admin('/api/power/force-off')) $('powerNote').textContent = 'Forced off.';
 };
 $('lock').onclick = async () => {
   if ($('lock').dataset.unlock) {

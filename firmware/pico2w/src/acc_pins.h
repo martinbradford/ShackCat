@@ -8,7 +8,7 @@
 #define PIN_CLK   3   // ACC pin 5
 #define PIN_CS    5   // ACC pin 6
 #define PIN_DATA2 7   // ACC pin 4
-#define PIN_DATA1 9   // ACC pin 3, monitored only
+#define PIN_DATA1 9   // ACC pin 3, monitored only: may be left unconnected
 
 // The radio's heartbeat.
 #define PIN_CNT_RX 20 // ACC pin 11, into the radio: the only pin the Pico drives

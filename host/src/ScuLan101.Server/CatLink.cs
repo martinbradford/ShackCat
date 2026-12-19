@@ -334,6 +334,35 @@ internal sealed class CatLink : BackgroundService
         return problem;
     }
 
+    /// <summary>
+    /// Releases and switches off the radio, whatever it is doing. Returns null once a radio that
+    /// was answering stops, or the reason it can't be sure. For someone who can't see the radio.
+    /// Only <see cref="TransmitControl"/> may call this.
+    /// </summary>
+    public string? ForceSwitchOff()
+    {
+        string? problem = "the Pi has no connection to the radio's CAT port, so it couldn't send the command";
+        TryUsePort(port =>
+        {
+            bool answered = Answers(port);
+            port.Write("TX0;");
+            port.Write("PS0;");
+            problem = answered ? "the radio is still answering, so it didn't switch off"
+                : "the radio wasn't answering, so the Pi can't tell whether it is off. It sent the command anyway";
+            for (int attempt = 0; attempt < 5 && answered && problem is not null; attempt++)
+            {
+                Thread.Sleep(300);
+                problem = Answers(port) ? problem : null;
+            }
+        });
+        if (problem is null)
+        {
+            _keyed = false;
+        }
+
+        return problem;
+    }
+
     private bool Answers(SerialPort port)
     {
         try
@@ -383,15 +412,21 @@ internal sealed class CatLink : BackgroundService
 
     private void Run(string path, CancellationToken stop)
     {
+        string? lastProblem = null;
         while (!stop.IsCancellationRequested)
         {
             try
             {
-                PollUntilError(path, stop);
+                PollUntilError(path, () => lastProblem = null, stop);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                _logger.LogWarning("CAT stopped: {Message}. Retrying.", ex.Message);
+                // While the port is missing, as after a power cut, each retry fails the same way.
+                if (ex.Message != lastProblem)
+                {
+                    _logger.LogWarning("CAT stopped: {Message}. Retrying.", ex.Message);
+                    lastProblem = ex.Message;
+                }
             }
 
             _status = RadioStatus.Off;
@@ -399,20 +434,68 @@ internal sealed class CatLink : BackgroundService
         }
     }
 
-    private void PollUntilError(string path, CancellationToken stop)
+    private void PollUntilError(string path, Action opened, CancellationToken stop)
     {
         string device = File.ResolveLinkTarget(path, true)?.FullName ?? path;
         RefuseKeyingPort(device);
 
         // The radio's CAT RTS option makes it ignore CAT unless RTS is raised.
-        using SerialPort port = new(device, _settings.CatBaud, Parity.None, 8, StopBits.One)
+        SerialPort port = new(device, _settings.CatBaud, Parity.None, 8, StopBits.One)
         {
             RtsEnable = true,
             DtrEnable = true,
             ReadTimeout = 1000,
             WriteTimeout = 300,
         };
-        port.Open();
+        try
+        {
+            port.Open();
+            opened();
+            PollPort(port, stop);
+        }
+        finally
+        {
+            Close(port);
+        }
+    }
+
+    /// <summary>
+    /// Closes the port, but gives up waiting if it hangs. Closing waits for unsent data, which
+    /// never goes when the device has vanished, as the radio's USB does when its power is cut;
+    /// the port then holds its thread for good, and was never opened again.
+    /// </summary>
+    private void Close(SerialPort port)
+    {
+        Thread closer = new(() =>
+        {
+            try
+            {
+                port.DiscardOutBuffer();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                // Closing is all that's left to try.
+            }
+
+            try
+            {
+                port.Dispose();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                // Already gone.
+            }
+        })
+        { IsBackground = true, Name = "CAT closer" };
+        closer.Start();
+        if (!closer.Join(TimeSpan.FromSeconds(2)))
+        {
+            _logger.LogWarning("CAT: the old port didn't close, as happens when its device has vanished; left behind");
+        }
+    }
+
+    private void PollPort(SerialPort port, CancellationToken stop)
+    {
         Thread listener = new(() => Listen(port)) { IsBackground = true, Name = "CAT listener" };
         listener.Start();
         _reportsOn = false;
@@ -461,7 +544,14 @@ internal sealed class CatLink : BackgroundService
                 _port = null;
                 if (_reportsOn)
                 {
-                    port.Write("AI0;");
+                    try
+                    {
+                        port.Write("AI0;");
+                    }
+                    catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException)
+                    {
+                        // The port is gone, and the radio's reports with it.
+                    }
                 }
             }
         }

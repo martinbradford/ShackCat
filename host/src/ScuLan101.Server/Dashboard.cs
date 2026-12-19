@@ -69,6 +69,10 @@ internal static class Dashboard
             return Answer(context, token, problem);
         });
         administrator.MapPost("/clients/level", SetLevel);
+        administrator.MapPost("/power/force-off", (HttpContext context, TransmitControl transmit, ClientList clients) =>
+            transmit.ForceRadioOff(clients.NameOf(context.Connection.RemoteIpAddress)) is string problem
+                ? Problem(problem)
+                : Results.Ok());
         administrator.MapPost("/server/restart", Restart);
         administrator.MapPost("/pi/shutdown", ShutDownAsync);
     }
