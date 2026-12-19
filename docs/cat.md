@@ -14,6 +14,7 @@ Status: frequency, mode, transmit and power control confirmed on the FTdx101D. R
 - 38400 baud, 8N1, with RTS raised. `ID;` returns `ID0681;`.
 - Reply time for `FA;`: median 5.0 ms, maximum 6.5 ms over 2,851 queries in 5 minutes, with audio capture running at the same time.
 - The serial ports and sound card stay visible with the radio switched off. Detect "radio off" by CAT going unanswered, not by the devices disappearing.
+- Cutting the radio's mains power is different: its USB hub drops out and comes back about 2 seconds later, with new `ttyUSB` numbers and a new sound card. The server then leaves the old port behind (closing it would hang for good, waiting for data that can't be sent), opens the port again through its `by-id` name, and confirms the release of any transmission it was making once the radio answers again. Until then it refuses to transmit, restart or shut down. `host/tests/transmit/test_unplug.py` checks this.
 - Changing mode from USB to DATA-U moved the VFO A reading from 14.074050 to 14.074750 MHz (+700 Hz), and back again on return to USB. A client that sets both should set the mode first, then the frequency.
 
 ## Raw Yaesu CAT over the network

@@ -209,6 +209,8 @@ function showStatus(s) {
   $('radio').textContent = r.radioOn ? `${r.mode}, ${r.transmitting ? 'transmitting' : 'receiving'}, set to ${r.powerWatts} W`
     : 'Switched off, or not answering';
   $('radio').className = r.radioOn ? '' : 'warn';
+  // A note from a switch that failed is out of date once the radio changes by other means.
+  if (!switching && radioOn !== r.radioOn) $('powerNote').textContent = '';
   radioOn = r.radioOn;
   if (!switching) { $('power').textContent = radioOn ? 'Radio off' : 'Radio on'; $('power').disabled = r.transmitting; }
   else if (radioOn === switching.on) { switching = null; $('powerNote').textContent = ''; }

@@ -46,6 +46,7 @@ internal sealed class TransmitControl : BackgroundService
     private long _keyedHertz;
     private int _keyedWatts;
     private bool _mustUnkey;
+    private bool _unconfirmed;
     private Guid _owner;
     private Guid _mustRelease;
     private float _audioPeak;
@@ -445,13 +446,20 @@ internal sealed class TransmitControl : BackgroundService
 
     private void Unkey()
     {
-        // If the radio doesn't confirm, the watchdog keeps trying.
+        // If the radio doesn't confirm, the watchdog keeps trying, every tick. Saying so once is
+        // enough: when the radio has lost its power, that goes on until it is back.
         if (_cat.TryUnkey())
         {
             _mustUnkey = false;
+            if (_unconfirmed)
+            {
+                _unconfirmed = false;
+                Note(LogLevel.Information, "the radio has confirmed that it stopped transmitting");
+            }
         }
-        else
+        else if (!_unconfirmed)
         {
+            _unconfirmed = true;
             Note(LogLevel.Error, "THE RADIO HAS NOT CONFIRMED THAT IT STOPPED TRANSMITTING");
         }
     }
