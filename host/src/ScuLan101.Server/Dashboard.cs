@@ -19,6 +19,9 @@ internal static class Dashboard
 
     private sealed record LevelRequest(string? Address, string? Level);
 
+    /// <summary>A sequence isn't cancelled if the browser gives up: stopping between the radio and the socket helps nobody.</summary>
+    private sealed record PsuRequest(bool Force, bool RadioToo);
+
     /// <summary>systemd sets this for its services, and starts this one again when it ends.</summary>
     private static bool IsService => Environment.GetEnvironmentVariable("INVOCATION_ID") is not null;
 
@@ -73,12 +76,18 @@ internal static class Dashboard
             transmit.ForceRadioOff(clients.NameOf(context.Connection.RemoteIpAddress)) is string problem
                 ? Problem(problem)
                 : Results.Ok());
+        administrator.MapPost("/psu/off", async (HttpContext context, PsuRequest request, PsuPowerService psu, ClientList clients) =>
+            await psu.SwitchOffAsync(clients.NameOf(context.Connection.RemoteIpAddress), request.Force, CancellationToken.None)
+                is string problem ? Problem(problem) : Results.Ok());
+        administrator.MapPost("/psu/on", async (HttpContext context, PsuRequest request, PsuPowerService psu, ClientList clients) =>
+            await psu.SwitchOnAsync(clients.NameOf(context.Connection.RemoteIpAddress), request.RadioToo, CancellationToken.None)
+                is string problem ? Problem(problem) : Results.Ok());
         administrator.MapPost("/server/restart", Restart);
         administrator.MapPost("/pi/shutdown", ShutDownAsync);
     }
 
     private static IResult Describe(HttpContext context, ClientList clients, TransmitControl transmit, Accounts accounts,
-        PiStatus pi)
+        PiStatus pi, PsuPowerService psu)
     {
         return Results.Json(new
         {
@@ -86,6 +95,7 @@ internal static class Dashboard
             setupNeeded = accounts.SetupNeeded,
             server = new { version = Version(), started = _started, canRestart = IsService },
             pi = pi.Describe(),
+            psu = psu.Describe(),
             computers = clients.Describe(context.Connection.RemoteIpAddress),
             transmissions = transmit.History().Select(record => new
             {

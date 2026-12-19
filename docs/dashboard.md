@@ -9,6 +9,7 @@ Open `http://<the Pi's address>:8080` in a browser on the LAN or over the VPN. I
 | Listen in the browser | Restart the server |
 | Stop a transmission, or lock transmit | Shut down the Pi |
 | Switch the radio off or on (not while it transmits) | Force the radio off, even while it transmits |
+| See the state of the PSU's smart socket | Switch the PSU off or on (TP-Link Tapo smart sockets only, [if configured](psu-power-control.md)) |
 
 ## Setting it up
 
@@ -30,6 +31,7 @@ Open `http://<the Pi's address>:8080` in a browser on the LAN or over the VPN. I
 - **Disconnect.** The computer is kept out until **Let back in** is pressed, because the Windows client and WSJT-X reconnect by themselves. It can still see the dashboard.
 - Both go by the computer's address and are forgotten when the server restarts.
 - **Force radio off** is for when you can't see the radio: it locks transmit, then sends `TX0;PS0;` whatever the radio is doing, or the server believes it is doing. If the radio was answering and then stops, the server counts it as off, which also clears a release it was still waiting for, so Restart and Shut down work again. If the radio wasn't answering CAT, it says it can't tell; only cutting the mains power is certain then.
+- **Power supply.** Off unless a TP-Link Tapo smart socket is configured: see [psu-power-control.md](psu-power-control.md). **PSU off** switches the radio off by CAT first, then cuts the socket; it is refused while the radio transmits unless you force it. If **Force radio off** can't confirm the radio is off, the page offers to cut the PSU as well.
 - **Restart server** and **Shut down the Pi** are refused while the radio transmits. After a shutdown, the Pi's power must be switched off and on to start it again.
 - Signing in lasts 12 hours after the last use, or until the server restarts. Five wrong passwords from one computer bring a one-minute wait.
 - Recent transmissions are the last 50 since the server started. The log keeps all of them.

@@ -47,6 +47,20 @@ internal static class Program
         builder.Services.AddSingleton<TransmitAudio>();
         builder.Services.AddHostedService(services => services.GetRequiredService<TransmitControl>());
         builder.Services.AddHostedService(services => services.GetRequiredService<TransmitAudio>());
+        builder.Services.AddSingleton<IRadioPower, RadioPower>();
+        // Disposed with the other singletons when the server stops.
+        TapoPowerSocket? psuSocket = settings.PsuConfigured
+            ? new TapoPowerSocket(settings.TapoUser!, settings.TapoPassword!, settings.TapoHost!, settings.TapoSocket!)
+            : null;
+        if (psuSocket is not null)
+        {
+            builder.Services.AddSingleton(psuSocket);
+        }
+
+        builder.Services.AddSingleton(services => new PsuPowerService(psuSocket,
+            settings.TapoSocket, services.GetRequiredService<IRadioPower>(), PsuTimings.Normal, TimeProvider.System,
+            services.GetRequiredService<ILogger<PsuPowerService>>()));
+        builder.Services.AddHostedService(services => services.GetRequiredService<PsuPowerService>());
         builder.Services.AddHostedService<RigctlServer>();
         builder.Services.AddHostedService<RawCatServer>();
         builder.Services.AddSingleton<UdpAudio>();

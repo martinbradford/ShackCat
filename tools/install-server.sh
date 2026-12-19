@@ -14,6 +14,11 @@ dotnet="${dotnet:-$HOME/.dotnet/dotnet}"
 [ -f "$settings" ] || { echo "$settings is missing: copy tools/env.example.sh and edit it." >&2; exit 1; }
 [ -x "$dotnet" ] || { echo ".NET was not found." >&2; exit 1; }
 
+# TapoCSharp, for the PSU's smart socket, is a git submodule.
+if [ ! -f "$repo/third_party/tapo-csharp/TapoCSharp/TapoCSharp.csproj" ]; then
+    git -C "$repo" submodule update --init third_party/tapo-csharp
+fi
+
 echo "Building..."
 rm -rf "$target/server.new"
 mkdir -p "$target" "$units"
@@ -33,6 +38,8 @@ StartLimitIntervalSec=0
 
 [Service]
 Environment="DOTNET_ROOT=$(dirname "$(readlink -f "$dotnet")")"
+# The Tapo account for PSU control, if any: kept out of the repository. See docs/psu-power-control.md.
+EnvironmentFile=-%h/.config/sculan101/tapo.env
 ExecStart=/bin/bash -c '. "$settings"; exec "$dotnet" "$target/server/ScuLan101.Server.dll"'
 # Makes sure the radio isn't left transmitting, however the server ended.
 ExecStopPost=/bin/bash -c '. "$settings"; exec "$target/release-transmit.sh"'

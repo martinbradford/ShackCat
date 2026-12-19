@@ -86,6 +86,16 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
     </div>
     <p class="soft" id="listening"></p>
   </section>
+  <section aria-labelledby="h-psu">
+    <h2 id="h-psu">Power supply</h2>
+    <p id="psu" role="status">--</p>
+    <p id="psuNote" class="soft"></p>
+    <div class="row" id="psuButtons" hidden>
+      <button id="psuOff">PSU off</button>
+      <button id="psuOn">PSU on</button>
+      <label style="margin:0"><input type="checkbox" id="psuRadio" checked style="width:auto"> and switch the radio on</label>
+    </div>
+  </section>
   <section aria-labelledby="h-pi">
     <h2 id="h-pi">Raspberry Pi</h2>
     <dl id="pi"></dl>
@@ -147,10 +157,10 @@ function clock(at) {
   return t.toDateString() === new Date().toDateString() ? time : t.toLocaleDateString() + ' ' + time;
 }
 
-async function send(path, body) {
+async function send(path, body, timeout) {
   try {
     const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(10000) });
+      body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(timeout ?? 10000) });
     return { ok: r.ok, code: r.status, text: r.ok ? '' : (await r.text() || `error ${r.status}`) };
   } catch { return { ok: false, code: 0, text: 'the Pi did not answer' }; }
 }
@@ -192,14 +202,19 @@ function signIn(change) {
     }, { once: true });
   });
 }
-// Does something that needs the password, asking for it first if necessary.
-async function admin(path, body) {
-  if (!dash?.signedIn && !await signIn()) return false;
-  let r = await send(path, body);
-  if (r.code === 401) { if (!await signIn()) return false; r = await send(path, body); }
-  if (!r.ok) await tell('That didn\'t work', r.text[0].toUpperCase() + r.text.slice(1) + '.');
+// Does something that needs the password, asking for it first if necessary. Resolves to the answer, or null if not signed in.
+async function adminCall(path, body, timeout) {
+  if (!dash?.signedIn && !await signIn()) return null;
+  let r = await send(path, body, timeout);
+  if (r.code === 401) { if (!await signIn()) return null; r = await send(path, body, timeout); }
   await refresh();
-  return r.ok;
+  return r;
+}
+const sentence = text => text[0].toUpperCase() + text.slice(1) + '.';
+async function admin(path, body) {
+  const r = await adminCall(path, body);
+  if (r && !r.ok) await tell('That didn\'t work', sentence(r.text));
+  return !!r?.ok;
 }
 
 function showStatus(s) {
@@ -239,7 +254,7 @@ function showDash() {
   $('sign').textContent = dash.signedIn ? 'Sign out' : dash.setupNeeded ? 'Set the password' : 'Sign in';
   $('who').textContent = dash.signedIn ? 'Signed in' : '';
   $('password').hidden = !dash.signedIn;
-  showComputers(); showRecent();
+  showComputers(); showRecent(); showPsu();
   const p = dash.pi, part = (v, unit) => v == null ? 'unknown' : `${v.toFixed(0)}${unit}`;
   list('pi', [
     ['Temperature', part(p.temperature, ' °C'), p.temperature >= 75 ? 'bad' : ''],
@@ -249,6 +264,31 @@ function showDash() {
       p.lowVoltage ? 'bad' : p.lowVoltageBefore ? 'warn' : 'good'],
     ['Pi running for', duration(p.upSeconds)], ['Server running for', since(dash.server.started)], ['Server version', dash.server.version],
   ]);
+}
+const PSU = { On: ['On', 'good'], Off: ['Off', 'warn'], Unreachable: ['Can\'t reach the smart socket', 'bad'], Unknown: ['Not read yet', 'soft'] };
+function showPsu() {
+  const p = dash.psu;
+  $('psuButtons').hidden = !p.configured;
+  if (!p.configured) {
+    $('psu').textContent = 'PSU control not configured'; $('psu').className = 'soft';
+    $('psuNote').textContent = 'Switching the radio\'s mains needs a TP-Link Tapo smart socket, set up on the Pi: see docs/psu-power-control.md.';
+    return;
+  }
+  const [text, style] = PSU[p.power] ?? [p.power, ''];
+  $('psu').textContent = p.busy ? sentence(p.busy) + '…' : `Socket "${p.socket}": ${text}`;
+  $('psu').className = p.busy ? 'warn' : style;
+  const last = p.lastSwitch ? `Last: ${p.lastSwitch.action} by ${p.lastSwitch.by} at ${clock(p.lastSwitch.at)}, ${p.lastSwitch.outcome}. ` : '';
+  $('psuNote').textContent = last + (p.power === 'Unreachable' && p.error ? `Error: ${p.error}. ` : '')
+    + (p.lastSeen ? `Read ${since(p.lastSeen)} ago.` : '');
+  $('psuOff').disabled = $('psuOn').disabled = !!p.busy;
+}
+async function psuOff(force) {
+  const r = await adminCall('/api/psu/off', { force }, 45000);
+  if (!r || r.ok) return !!r?.ok;
+  if (!force && await ask('The PSU is still on', sentence(r.text) + ' Force it off? That sends TX0;PS0; to the radio and cuts the socket straight away, whatever the radio is doing.', 'Force PSU off'))
+    return psuOff(true);
+  if (force) await tell('That didn\'t work', sentence(r.text));
+  return false;
 }
 const LEVELS = { Full: '', ReceiveOnly: 'Receive only', Blocked: 'Disconnected, and kept out' };
 let shownComputers = '', shownRecent = '';
@@ -333,8 +373,24 @@ $('power').onclick = async () => {
   else setTimeout(() => giveUp(on ? 'The radio hasn\'t answered: check that it has mains power.' : 'The radio is still answering.'), 20000);
 };
 $('forceOff').onclick = async () => {
-  if (await ask('Force the radio off?', 'This locks transmit, then switches the radio off even if it is transmitting or the Pi thinks it is. Everyone loses the radio until it is switched on again. Needs the password.', 'Force off')
-    && await admin('/api/power/force-off')) $('powerNote').textContent = 'Forced off.';
+  if (!await ask('Force the radio off?', 'This locks transmit, then switches the radio off even if it is transmitting or the Pi thinks it is. Everyone loses the radio until it is switched on again. Needs the password.', 'Force off')) return;
+  const r = await adminCall('/api/power/force-off');
+  if (!r) return;
+  if (r.ok) { $('powerNote').textContent = 'Forced off.'; return; }
+  // CAT can't confirm it: cutting the mains is the only certain way.
+  if (!dash?.psu?.configured) { await tell('That didn\'t work', sentence(r.text)); return; }
+  if (await ask('Not sure the radio is off', sentence(r.text) + ' Cut its power supply as well?', 'Cut the PSU') && await psuOff(true))
+    $('powerNote').textContent = 'Forced off, and the PSU cut.';
+};
+$('psuOff').onclick = async () => {
+  if (await ask('Switch the PSU off?', 'This locks transmit, switches the radio off, waits a few seconds, then cuts the mains to its power supply. Everyone loses the radio until the PSU is switched on again. Needs the password.', 'PSU off'))
+    await psuOff(false);
+};
+$('psuOn').onclick = async () => {
+  const radioToo = $('psuRadio').checked;
+  if (!await ask('Switch the PSU on?', radioToo ? 'This switches on the mains to the radio\'s power supply, then the radio a few seconds later. It doesn\'t unlock transmit.' : 'This switches on the mains to the radio\'s power supply. The radio stays off until switched on.', 'PSU on')) return;
+  const r = await adminCall('/api/psu/on', { radioToo }, 45000);
+  if (r && !r.ok) await tell('That didn\'t work', sentence(r.text));
 };
 $('lock').onclick = async () => {
   if ($('lock').dataset.unlock) {

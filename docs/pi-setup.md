@@ -10,8 +10,9 @@ How to build the Pi from a blank card. The server itself comes entirely from thi
    - `SCULAN101_CAT_PORT`: the name in `/dev/serial/by-id` that contains **`if00`**. Never use `if01`, which can key the radio.
    - `SCULAN101_AUDIO_DEVICE=hw:CARD=CODEC,DEV=0`
    - the transmit settings: see [transmit.md](transmit.md).
-6. Run `tools/install-server.sh`. It builds the server, installs it and starts it. The first time, it may also ask you to run one command with `sudo`, so that the server starts with the Pi.
-7. Open `http://<the Pi's address>:8080` to check the radio's frequency and sound. Then set the dashboard's password: see [dashboard.md](dashboard.md).
+6. Optional: to switch the radio's power supply from the dashboard, through a **TP-Link Tapo** smart socket (no other brand yet), create `~/.config/sculan101/tapo.env` as in [psu-power-control.md](psu-power-control.md#setting-it-up).
+7. Run `tools/install-server.sh`. It builds the server, installs it and starts it. The first time, it may also ask you to run one command with `sudo`, so that the server starts with the Pi.
+8. Open `http://<the Pi's address>:8080` to check the radio's frequency and sound. Then set the dashboard's password: see [dashboard.md](dashboard.md).
 
 Reserve the Pi's address in the router, so the clients can always find it.
 
@@ -44,6 +45,7 @@ Shut the Pi down, then swap the cards. On 2026-12-16 the Pi moved this way from 
 ## What isn't in the repository
 
 - `tools/env.local.sh`, which step 5 recreates
+- `~/.config/sculan101/tapo.env`, the Tapo account for PSU control, which step 6 recreates
 - the dashboard's password, which is set again with a code from the log
 - the SSH key that lets this Pi push to GitHub: make a new one, and remove the old one from the repository's deploy keys
 - Claude Code, its sign-in, its Remote Control service and its project notes

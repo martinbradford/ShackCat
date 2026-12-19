@@ -68,7 +68,8 @@ start_radio()
 start_server(60, **extra)
 
 # The password
-guarded = ('/transmit/unlock', '/clients/level', '/server/restart', '/pi/shutdown', '/password', '/power/force-off')
+guarded = ('/transmit/unlock', '/clients/level', '/server/restart', '/pi/shutdown', '/password', '/power/force-off',
+           '/psu/off', '/psu/on')
 answers = [api(path, {'address': '127.0.0.1', 'level': 'Blocked'})[0] for path in guarded]
 check('without a password: all refused', answers == [401] * len(guarded), answers)
 check('not signed in, set-up needed', not dashboard()['signedIn'] and dashboard()['setupNeeded'])
@@ -198,6 +199,14 @@ rig.unkey()
 audio.close()
 rig.close()
 check('unlocks after forcing off', api('/transmit/unlock')[0] == 200)
+
+# PSU control: the test server has no Tapo settings, so it must refuse without touching the radio.
+check('PSU not configured: shown', dashboard()['psu']['configured'] is False, dashboard()['psu'])
+x = api('/psu/off', {'force': True})
+check('PSU off not configured: refused', x[0] == 409 and 'not configured' in x[1], x)
+x = api('/psu/on', {'radioToo': True})
+check('PSU on not configured: refused', x[0] == 409 and 'not configured' in x[1], x)
+check('and the radio was left alone', status()['radio']['radioOn'] and status()['transmit']['enabled'])
 
 # Changing the password
 old = cookie
