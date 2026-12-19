@@ -25,6 +25,14 @@ internal sealed class ServerSettings
     public int TransmitMaximumWatts { get; init; }
     public int TransmitMaximumSeconds { get; init; }
 
+    /// <summary>The Tapo account, the strip's address and the name of the PSU's socket. All four, or no PSU control.</summary>
+    public string? TapoUser { get; init; }
+    public string? TapoPassword { get; init; }
+    public string? TapoHost { get; init; }
+    public string? TapoSocket { get; init; }
+
+    public bool PsuConfigured => TapoUser is not null && TapoPassword is not null && TapoHost is not null && TapoSocket is not null;
+
     public static ServerSettings FromEnvironment()
     {
         return new ServerSettings
@@ -43,6 +51,10 @@ internal sealed class ServerSettings
             TransmitAudioDevice = ReadString("SCULAN101_TX_AUDIO_DEVICE") ?? ReadString("SCULAN101_AUDIO_DEVICE"),
             TransmitMaximumWatts = Math.Clamp(ReadInt("SCULAN101_TX_MAX_WATTS", 5), 5, 100),
             TransmitMaximumSeconds = Math.Clamp(ReadInt("SCULAN101_TX_MAX_SECONDS", 15), 1, 300),
+            TapoUser = ReadString("SCULAN101_TAPO_USER"),
+            TapoPassword = ReadString("SCULAN101_TAPO_PASSWORD"),
+            TapoHost = ReadString("SCULAN101_TAPO_HOST"),
+            TapoSocket = ReadString("SCULAN101_TAPO_SOCKET"),
         };
     }
 

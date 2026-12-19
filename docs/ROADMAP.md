@@ -68,6 +68,9 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 - [x] Web dashboard: status, transmit lock, connected computers, restart and shutdown, with a password ([dashboard.md](dashboard.md))
 - [x] Transmit safety tests against a simulated radio, in `host/tests/transmit`
 - [x] Radio off and on button on the dashboard
+- [x] PSU off and on from the dashboard, through a TP-Link Tapo smart socket (P304M), with unit tests ([psu-power-control.md](psu-power-control.md))
+- [ ] Try PSU control on the real P304M once its settings are on the Pi
+- [ ] Show the PSU's live power from the P304M (needs a per-socket energy call in TapoCSharp)
 - [ ] User accounts, as on the SCU-LAN10, for friends on the VPN: listen only or transmit ([dashboard.md](dashboard.md#later-user-accounts))
 
 ## Phase 4: Integration

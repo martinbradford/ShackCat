@@ -22,6 +22,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, and [CLAUDE.md](CLAUDE.md) 
 ```
 firmware/pico2w/        Pico 2W firmware (CMake, Pico SDK)
 host/                   .NET solution for the Pi 4B
+  tests/ScuLan101.Server.Tests  Unit tests for the server (dotnet test)
+third_party/tapo-csharp Git submodule: TapoCSharp, for the PSU's Tapo smart socket
   ScuLan101.slnx
   src/ScuLan101.Protocol  SCU-LAN10-compatible protocol library
   src/ScuLan101.Client    Windows audio client
@@ -39,7 +41,9 @@ dotnet build host/ScuLan101.slnx
 dotnet publish host/src/ScuLan101.Server -c Release -r linux-arm64 --self-contained false
 ```
 
-**Server (on the Pi):** install it with `tools/install-server.sh`, then open the dashboard at `http://<Pi address>:8080` in a browser on the LAN. See [docs/dashboard.md](docs/dashboard.md). Don't expose the port to the internet.
+**Server (on the Pi):** install it with `tools/install-server.sh`, then open the dashboard at `http://<Pi address>:8080` in a browser on the LAN. See [docs/dashboard.md](docs/dashboard.md). Don't expose the port to the internet. The dashboard can also switch the radio's power supply, but only through a TP-Link Tapo smart socket: see [docs/psu-power-control.md](docs/psu-power-control.md).
+
+After cloning, fetch the submodule (TapoCSharp) with `git submodule update --init`; `tools/install-server.sh` does this itself.
 
 **Audio client (on Windows):** double-click `tools/run-client.cmd`, which builds and starts `ScuLan101.Client`. Needs the .NET 10 SDK. Its four profile buttons keep the settings for different places: see [docs/client-profiles.md](docs/client-profiles.md).
 
@@ -74,6 +78,10 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_TX_MAX_WATTS` | `5` | Highest power setting allowed while transmitting, 5 to 100. The radio's setting is lowered to this before keying |
 | `SCULAN101_TX_MAX_SECONDS` | `15` | Longest single transmission, 1 to 300. WSPR needs about 115 |
 | `SCULAN101_TX_AUDIO_DEVICE` | same as `SCULAN101_AUDIO_DEVICE` | ALSA device that transmit audio is played into |
+| `SCULAN101_TAPO_USER` | (none) | Tapo account e-mail, for switching the radio's PSU. **TP-Link Tapo smart sockets only.** Keep all four Tapo settings in `~/.config/sculan101/tapo.env` (mode 600), not in the repository. See [docs/psu-power-control.md](docs/psu-power-control.md) |
+| `SCULAN101_TAPO_PASSWORD` | (none) | Tapo account password |
+| `SCULAN101_TAPO_HOST` | (none) | IP address of the Tapo strip, e.g. a P304M |
+| `SCULAN101_TAPO_SOCKET` | (none) | Name of the strip's socket that feeds the PSU, as set in the Tapo app. Without all four, PSU control is off |
 
 **Windows PC (audio client)**: read by `ScuLan101.Client`. Its window saves them for you as Windows user variables, so there's normally no need to set them by hand.
 
@@ -108,3 +116,4 @@ SCU-LAN101 is free software under the GNU General Public License v3.0; see [LICE
 
 - **Colin MM5AGM** for [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), which decoded the scope data on the ACC socket and built a working ESP32-S3 interface. The Pico 2W firmware here builds on that work. Its firmware is GPL-3.0 and its `YaesuAccScope` library LGPL-3.0; see [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
 - **Eugene YO9VA** for the FTDX10 support in that project.
+- **Martin Alderson** for [TapoCSharp](https://github.com/martinbradford/tapo-csharp) (MIT), used to switch the PSU's Tapo smart socket, and **Mihai Dinculescu** for the Rust [tapo](https://github.com/mihai-dinculescu/tapo) crate (MIT) that it follows. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
