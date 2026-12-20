@@ -42,11 +42,17 @@ Primary objective: reliability (no packet drops or audio dropouts, controlled la
 - [ ] Study mm5agm's ESP32 work (frame layout, scope traces, wiring) and note what carries over ([acc-spectrum-interface.md](acc-spectrum-interface.md))
 - [ ] Confirm the ACC frame format and 3.3 V levels on our FTdx101D (MP and FTDX10 are proven)
 - [ ] Martin: check levels and timings on the FTdx101D with a scope
-- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, 470 ohm series, heartbeat link 11-12
-- [ ] PIO + DMA capture with CS-rise frame end and triple buffering
-- [ ] USB CDC output: packets, status text, `2`/`3`/`i` commands
-- [ ] Edge counting with PWM slices
-- [ ] Self-test: replay Colin's captures through a second state machine, compare byte for byte
-- [ ] Live test on the radio; settle the sampling edge; 12-hour soak
+- [ ] ACC wiring to the Pico 2W: GP3 CLOCK, GP5 CS, GP7 DATA2, GP9 DATA1, GP20 CNT RX (ACC 11), GP21 CNT TX (ACC 12), 470 ohm series, no link wire between 11 and 12; pin 8 (13.8 V) insulated
+- [x] Pico 2W connected to the Pi 4B and flashed; the Pi builds the firmware too
+- [x] PIO + DMA capture with CS-rise frame end and triple buffering
+- [x] USB CDC output: packets, status text, `2`/`3`/`i` commands
+- [x] Heartbeat link in firmware, so the radio streams only while the Pico is connected to the Pi (checked against the simulated radio)
+- [x] Edge counting with PWM slices (checked on DATA1 at 100,000 a second; the 2 MHz clock waits for the radio)
+- [x] Self-test: a second state machine plays the radio, compare byte for byte. One hour on 2026-12-16: 89,999 frames, none missing, no wrong bytes
+- [x] Read the Pico on the Pi with `YaesuAccScope` 0.4.1: frames and status
+- [ ] Finished unit: hardware UART to the Pi in place of USB (GP16 to GP19 kept free for it)
+- [ ] Live test on the radio; confirm falling-edge sampling; 12-hour soak
+- [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
 - [ ] Spectrum input from the Pico in the Pi server, in both protocol modes
 - [ ] Spectrum interop with 101Cats; soak with all three streams
+

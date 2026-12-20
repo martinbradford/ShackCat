@@ -9,8 +9,10 @@ SCU-LAN101: a home-grown replacement for the Yaesu SCU-LAN10 network interface f
 - `host`: Pi 4B software, **C# / .NET 10**, solution `host/ScuLan101.slnx`.
   - `ScuLan101.Protocol`: SCU-LAN10 protocol library. Keep it **free of I/O** (no sockets, serial, audio, files) so it can be unit-tested on Windows.
   - `ScuLan101.Server`: the executable; owns all hardware and network I/O.
+  - `ScuLan101.Client`: Windows audio client (WinForms). Keep `AudioReceiver` and `AudioSender` free of Windows-only code so they can be tested on the Pi.
 - `docs`: protocol, ACC spectrum, CAT and audio notes; `ROADMAP.md` tracks progress.
 - `tools`: helper scripts and env templates.
+- `third_party/tapo-csharp`: git submodule (TapoCSharp, MIT) for the PSU's Tapo smart socket. Leave its code as it is; changes belong in its own repository. Our style rules are switched off for `third_party`.
 
 ## Objective and priorities
 

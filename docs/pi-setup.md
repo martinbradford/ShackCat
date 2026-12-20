@@ -1,0 +1,53 @@
+# Setting up the Pi
+
+How to build the Pi from a blank card. The server itself comes entirely from this repository. The list at the end says what doesn't.
+
+1. Write **Raspberry Pi OS (64-bit)** to a card with Raspberry Pi Imager. Set the user name, password and host name there. This Pi runs the Debian 13 version, with the user in the `dialout` and `audio` groups, which is usual for the first user.
+2. Connect the Pi by network cable, and the radio by USB.
+3. Install Git (`sudo apt install git`) and the [.NET 10 SDK](https://learn.microsoft.com/dotnet/core/install/linux-scripted-manual). This Pi has the SDK in `~/.dotnet`.
+4. Clone this repository.
+5. Copy `tools/env.example.sh` to `tools/env.local.sh` and edit it:
+   - `SCULAN101_CAT_PORT`: the name in `/dev/serial/by-id` that contains **`if00`**. Never use `if01`, which can key the radio.
+   - `SCULAN101_AUDIO_DEVICE=hw:CARD=CODEC,DEV=0`
+   - the transmit settings: see [transmit.md](transmit.md).
+6. Optional: to switch the radio's power supply from the dashboard, through a **TP-Link Tapo** smart socket (no other brand yet), create `~/.config/sculan101/tapo.env` as in [psu-power-control.md](psu-power-control.md#setting-it-up).
+7. Run `tools/install-server.sh`. It builds the server, installs it and starts it. The first time, it may also ask you to run one command with `sudo`, so that the server starts with the Pi.
+8. Open `http://<the Pi's address>:8080` to check the radio's frequency and sound. Then set the dashboard's password: see [dashboard.md](dashboard.md).
+
+Reserve the Pi's address in the router, so the clients can always find it.
+
+## The service
+
+`sculan101` runs under the user's own account. It starts with the Pi, restarts 2 seconds after a crash, and tells the radio to stop transmitting whenever the server ends.
+
+| To | Run |
+|---|---|
+| Install a newer version | `tools/install-server.sh` |
+| See whether it's running | `systemctl --user status sculan101` |
+| Restart it | `systemctl --user restart sculan101` |
+| Follow the log | `journalctl _SYSTEMD_USER_UNIT=sculan101.service -f` |
+
+The program is in `~/.local/share/sculan101/server`, with the version before it in `server.previous`. It reads its settings from `tools/env.local.sh` at each start.
+
+Transmit starts locked unless `SCULAN101_TX_ENABLE=1` is in `tools/env.local.sh`. Unlock it from the [dashboard](dashboard.md), which also restarts the server and shuts down the Pi.
+
+Cutting the Pi's power in the middle of a transmission leaves only the radio's own time-out timer to stop it.
+
+## A spare memory card
+
+To copy the running Pi onto another card, put that card in a USB reader on the Pi, with no other USB disk connected. Everything on it is erased.
+
+1. `sudo tools/copy-card.sh` makes the copy and compares it.
+2. `sudo tools/check-card.py` reads every file again from both cards, checks them against Debian's own checksums, and repairs the copy.
+
+Shut the Pi down, then swap the cards. On 2026-12-16 the Pi moved this way from a 16 GB card from 2015, which had begun to give back wrong data without reporting an error.
+
+## What isn't in the repository
+
+- `tools/env.local.sh`, which step 5 recreates
+- `~/.config/sculan101/tapo.env`, the Tapo account for PSU control, which step 6 recreates
+- the dashboard's password, which is set again with a code from the log
+- the SSH key that lets this Pi push to GitHub: make a new one, and remove the old one from the repository's deploy keys
+- Claude Code, its sign-in, its Remote Control service and its project notes
+- the desktop and remote desktop: `sudo apt install xfce4 xfce4-terminal dbus-x11 xrdp xorgxrdp firefox`
+- anything in the user's own folders

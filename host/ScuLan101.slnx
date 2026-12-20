@@ -1,6 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ScuLan101.Client/ScuLan101.Client.csproj" />
     <Project Path="src/ScuLan101.Protocol/ScuLan101.Protocol.csproj" />
     <Project Path="src/ScuLan101.Server/ScuLan101.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ScuLan101.Server.Tests/ScuLan101.Server.Tests.csproj" />
   </Folder>
 </Solution>
