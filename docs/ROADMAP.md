@@ -53,6 +53,8 @@ Primary objective: reliability (no packet drops or audio dropouts, controlled la
 - [ ] Finished unit: hardware UART to the Pi in place of USB (GP16 to GP19 kept free for it)
 - [ ] Live test on the radio; confirm falling-edge sampling; 12-hour soak
 - [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
+- [x] Spectrum library for C# programs (`ScuLan101.Spectrum`), and a spectrum window in the Windows client
+- [ ] Spectrum in 101Cats, with that library
 - [ ] Spectrum input from the Pico in the Pi server, in both protocol modes
 - [ ] Spectrum interop with 101Cats; soak with all three streams
 

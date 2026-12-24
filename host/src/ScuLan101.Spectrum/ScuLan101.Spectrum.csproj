@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Older than the rest, so that programs on .NET 8, 9 or 10 can all use it -->
+    <!-- BSD, unlike the rest: it must stay free of GPL code and of references to our other projects -->
+    <TargetFramework>net8.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Version>0.1.0</Version>
+    <Description>Reads the FTdx101D's spectrum from an SCU-LAN101 server, and makes a waterfall of it. Works with any user interface.</Description>
+    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
+  </PropertyGroup>
+</Project>

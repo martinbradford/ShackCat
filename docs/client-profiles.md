@@ -7,7 +7,7 @@ The Windows client has four profile buttons, beside the frequency. Each holds a 
 
 ## What a profile holds
 
-Everything in the window that can be set: Pi address, sound output and input, channel, audio link, repeat, both qualities, buffer size, Automatic, Minimum, Accept, "Only while there is sound" and the CAT COM port. It also holds the Pi's raw CAT port (`SCULAN101_RAW_CAT_PORT`), which has no box in the window.
+Everything in the window that can be set: Pi address, sound output and input, channel, audio link, repeat, both qualities, buffer size, Automatic, Minimum, Accept, "Only while there is sound" the CAT COM port, and the choices in the **Spectrum** window. It also holds the Pi's raw CAT port (`SCULAN101_RAW_CAT_PORT`), which has no box in the window.
 
 **Send transmit audio** is not part of a profile. It is always chosen by hand.
 

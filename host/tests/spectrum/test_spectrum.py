@@ -79,6 +79,10 @@ class Viewer:
                 rows.append(message)
         return rows
 
+    def acknowledge(self, count):
+        """Says how many rows have come: a masked binary message, with a mask of zeros."""
+        self.socket.sendall(b'\x82\x84' + bytes(4) + struct.pack('<I', count))
+
     def close(self):
         self.socket.close()
 
@@ -133,6 +137,16 @@ count = len(quick.rows(4))     # the slow one reads nothing meanwhile
 check("a viewer that doesn't read can't hold up another", count >= 95, count)
 slow.close()
 quick.close()
+
+limited = Viewer('?ack=1')
+time.sleep(3)
+limited.socket.settimeout(1.5)
+count = len(limited.rows(1))
+check('a viewer that acknowledges nothing gets one window of rows', count == 16, count)
+limited.acknowledge(16)
+rows = limited.rows(1)
+check('and new ones once it does', 0 < len(rows) <= 16 and rows[0]['sequence'] > 40, len(rows))
+limited.close()
 
 check('refuses another web site', Viewer(origin='http://example.com').code == 403)
 page = urllib.request.urlopen('http://127.0.0.1:%d/spectrum' % WEB).read()

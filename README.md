@@ -27,6 +27,7 @@ third_party/tapo-csharp Git submodule: TapoCSharp, for the PSU's Tapo smart sock
   ScuLan101.slnx
   src/ScuLan101.Protocol  SCU-LAN10-compatible protocol library
   src/ScuLan101.Client    Windows audio client
+  src/ScuLan101.Spectrum  Spectrum library that other C# programs can use (BSD licence)
   src/ScuLan101.Server    Server app: merges spectrum, CAT and audio, serves clients
 docs/                   Protocol, ACC spectrum, CAT and audio notes; ROADMAP.md
 tools/                  Helper scripts (capture, deploy) as they appear
@@ -100,6 +101,12 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_BUFFER_SILENCE_MS` | `500` | Silence the automatic buffer may allow in 10 minutes, in milliseconds, from 0 to 10000. More gives a smaller buffer |
 | `SCULAN101_BUFFER_MIN_MS` | `40` | The automatic buffer never goes below this, 40 to 500 ms. Set by the client's **Minimum** box |
 | `SCULAN101_BUFFER_AUTO` | `1` | `1` lets the buffer choose its own size, starting from `SCULAN101_BUFFER_MS`. `0` keeps that size |
+| `SCULAN101_SPECTRUM_RECEIVER` | `main` | Receivers in the client's **Spectrum** window: `main`, `sub` or `both` |
+| `SCULAN101_SPECTRUM_EVERY` | `1` | `1` for all 25 rows a second, `2` for every other one, up to `25`. Set by **Rows a second** |
+| `SCULAN101_SPECTRUM_AUTO` | `1` | `1` follows the noise floor. `0` uses `SCULAN101_SPECTRUM_FLOOR` |
+| `SCULAN101_SPECTRUM_FLOOR` | `60` | Level at the bottom of the picture, 0 to 220 |
+| `SCULAN101_SPECTRUM_RANGE` | `120` | Levels shown above the bottom, 20 to 250 |
+| `SCULAN101_SPECTRUM_SMOOTH` | `1` | `1` averages the trace over the last few rows |
 | `SCULAN101_CAT_COM_PORT` | (none) | The client's end of a pair of virtual COM ports |
 | `SCULAN101_TX_INPUT_DEVICE` | (none) | Name of the sound input to send as transmit audio, normally a virtual cable |
 
@@ -110,7 +117,7 @@ All paths in the repository are relative. Anything that differs between machines
 
 ## Licence
 
-SCU-LAN101 is free software under the GNU General Public License v3.0; see [LICENSE](LICENSE). This matches the licence of the ESP32 firmware it builds on.
+SCU-LAN101 is free software under the GNU General Public License v3.0; see [LICENSE](LICENSE). This matches the licence of the ESP32 firmware it builds on. The spectrum library, `host/src/ScuLan101.Spectrum`, is instead under the [BSD 3-Clause licence](host/src/ScuLan101.Spectrum/LICENSE), so that other programs can include it.
 
 ## Acknowledgements
 

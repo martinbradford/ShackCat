@@ -1,6 +1,10 @@
-using System.Buffers.Binary;
+// Copyright (c) 2026, Martin Bradford
+// SPDX-License-Identifier: BSD-3-Clause (see LICENSE in this folder)
 
-namespace ScuLan101.Protocol;
+using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
+
+namespace ScuLan101.Spectrum;
 
 /// <summary>Where the radio puts the scope window. The numbers are what goes over the network.</summary>
 public enum SpectrumPlacement : byte
@@ -48,6 +52,56 @@ public sealed record SpectrumRow
     public required int SpanPoints { get; init; }
     public required int CentrePoint { get; init; }
     public required byte[] Levels { get; init; }
+
+    /// <summary>Hertz from one point to the next.</summary>
+    public double StepHz => (double)SpanHz / SpanPoints;
+
+    /// <summary>The frequency of a point, counted from 0. Only makes sense with <see cref="HasTuning"/>.</summary>
+    public double FrequencyOf(double point)
+    {
+        return CentreHz + ((point - CentrePoint) * StepHz);
+    }
+
+    /// <summary>The point at a frequency. It can be off either end of the row.</summary>
+    public double PointOf(double hertz)
+    {
+        return CentrePoint + ((hertz - CentreHz) / StepHz);
+    }
+
+    /// <summary>Reads a row as sent by the server. False if it's damaged or of another version.</summary>
+    public static bool TryDecode(ReadOnlySpan<byte> message, [NotNullWhen(true)] out SpectrumRow? row)
+    {
+        row = null;
+        if (message.Length < HeaderBytes || message[0] != Version)
+        {
+            return false;
+        }
+
+        int points = BinaryPrimitives.ReadUInt16LittleEndian(message[24..]);
+        int spanPoints = BinaryPrimitives.ReadUInt16LittleEndian(message[26..]);
+        if (points == 0 || spanPoints == 0 || message.Length != HeaderBytes + points)
+        {
+            return false;
+        }
+
+        uint span = BinaryPrimitives.ReadUInt32LittleEndian(message[16..]);
+        SpectrumPlacement placement = (SpectrumPlacement)message[3];
+        row = new SpectrumRow
+        {
+            IsSub = message[1] == 1,
+            HasTuning = message[2] == 1 && span > 0,
+            Placement = Enum.IsDefined(placement) ? placement : SpectrumPlacement.Unknown,
+            Sequence = BinaryPrimitives.ReadUInt32LittleEndian(message[4..]),
+            VfoHz = BinaryPrimitives.ReadUInt32LittleEndian(message[8..]),
+            CentreHz = BinaryPrimitives.ReadUInt32LittleEndian(message[12..]),
+            SpanHz = span,
+            PassbandHz = BinaryPrimitives.ReadUInt32LittleEndian(message[20..]),
+            SpanPoints = spanPoints,
+            CentrePoint = BinaryPrimitives.ReadUInt16LittleEndian(message[28..]),
+            Levels = message[HeaderBytes..].ToArray(),
+        };
+        return true;
+    }
 
     public byte[] Encode()
     {

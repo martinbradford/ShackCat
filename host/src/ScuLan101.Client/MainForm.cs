@@ -38,6 +38,7 @@ internal sealed class MainForm : Form
     private readonly CheckBox _skipSilence = new() { Text = "Only while there is sound, to save traffic", AutoSize = true };
     private readonly Button _stopTransmit = new() { Text = "Stop transmitting", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly Button _power = new() { Text = "Radio on/off", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
+    private readonly Button _showSpectrum = new() { Text = "Spectrum", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly ComboBox _comPort = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Label _cat = new() { Text = "Off", AutoSize = true };
     private readonly System.Windows.Forms.Timer _catTimer = new() { Interval = 500 };
@@ -69,6 +70,7 @@ internal sealed class MainForm : Form
     private CancellationTokenSource? _stop;
     private CatBridge? _bridge;
     private CancellationTokenSource? _stopBridge;
+    private SpectrumForm? _spectrum;
     private DateTime _startedUtc;
     private bool _askingStatus;
     private string? _powerNote;
@@ -87,7 +89,7 @@ internal sealed class MainForm : Form
         Padding = new Padding(12);
 
         FlowLayoutPanel buttons = new() { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-        buttons.Controls.AddRange([_start, _power, _reset, _stopTransmit]);
+        buttons.Controls.AddRange([_start, _power, _showSpectrum, _reset, _stopTransmit]);
 
         TableLayoutPanel table = new() { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
         TableLayoutPanel top = new() { AutoSize = true, ColumnCount = 2, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty };
@@ -173,10 +175,12 @@ internal sealed class MainForm : Form
         };
         _send.CheckedChanged += (_, _) => StartOrStopSending();
         _power.Click += async (_, _) => await ChangePowerAsync();
+        _showSpectrum.Click += (_, _) => ShowSpectrum();
         _stopTransmit.Click += async (_, _) => await StopTransmittingAsync();
         _timer.Tick += async (_, _) => await RefreshDisplayAsync();
         FormClosing += (_, _) =>
         {
+            _spectrum?.Close();
             SaveBuffer();
             StopAudio("Stopped");
             _stopBridge?.Cancel();
@@ -213,7 +217,7 @@ internal sealed class MainForm : Form
         for (int i = 0; i < ClientProfiles.Count; i++)
         {
             int slot = i;
-            Button button = new() { Size = new Size(140, 30), Margin = new Padding(3, 2, 3, 2), AutoEllipsis = true, UseMnemonic = false };
+            Button button = new() { Size = new Size(140, 34), Margin = new Padding(3, 2, 3, 2), AutoEllipsis = true, UseMnemonic = false };
             button.Click += (_, _) => LoadProfile(slot);
             button.MouseUp += (_, e) =>
             {
@@ -317,6 +321,7 @@ internal sealed class MainForm : Form
         _input.SelectedIndex = Math.Max(0, _input.Items.IndexOf(settings.TransmitInput));
         _settings.Save();
         StartBridge();
+        UpdateSpectrum();
         _radio.Text = $"Loaded {profile.Name}";
         if (playing)
         {
@@ -504,6 +509,42 @@ internal sealed class MainForm : Form
         _stopBridge = new CancellationTokenSource();
         CancellationToken token = _stopBridge.Token;
         _ = Task.Run(() => bridge.RunAsync(token));
+    }
+
+    /// <summary>Opens the spectrum's window. It works whether or not the audio is running.</summary>
+    private void ShowSpectrum()
+    {
+        if (_spectrum is not null)
+        {
+            _spectrum.WindowState = _spectrum.WindowState == FormWindowState.Minimized ? FormWindowState.Normal : _spectrum.WindowState;
+            _spectrum.Activate();
+            UpdateSpectrum();
+            return;
+        }
+
+        if (!TryReadServer(_server.Text, out string server))
+        {
+            _radio.Text = "Enter the Pi's address first, for example 192.168.1.50:8080";
+            return;
+        }
+
+        SpectrumForm form = new(_settings, server);
+        form.FormClosed += (_, _) =>
+        {
+            _spectrum = null;
+            _settings.Save();
+        };
+        _spectrum = form;
+        form.Show();
+    }
+
+    /// <summary>Tells an open spectrum window about another address or other settings.</summary>
+    private void UpdateSpectrum()
+    {
+        if (_spectrum is not null && TryReadServer(_server.Text, out string server))
+        {
+            _spectrum.Use(_settings, server);
+        }
     }
 
     private static MMDevice? FindInput(string name)
@@ -759,6 +800,7 @@ internal sealed class MainForm : Form
         {
             _settings.Server = server;
             StartBridge();
+            UpdateSpectrum();
         }
 
         _settings.OutputDevice = (string)_output.SelectedItem!;

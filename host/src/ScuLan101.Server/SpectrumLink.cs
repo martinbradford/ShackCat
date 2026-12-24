@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
-using ScuLan101.Protocol;
+using ScuLan101.Spectrum;
 using YaesuAccScope;
 
 namespace ScuLan101.Server;
@@ -211,7 +211,7 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
         return new SpectrumUpdate(null, null, JsonSerializer.SerializeToUtf8Bytes(Now, JsonSerializerOptions.Web));
     }
 
-    private void Send(SpectrumUpdate update)
+    internal void Send(SpectrumUpdate update)
     {
         foreach (Channel<SpectrumUpdate> viewer in _viewers.Values)
         {

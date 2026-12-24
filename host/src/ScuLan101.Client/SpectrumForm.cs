@@ -1,0 +1,275 @@
+using System.Collections.Concurrent;
+using ScuLan101.Spectrum;
+
+namespace ScuLan101.Client;
+
+/// <summary>
+/// The radio's live spectrum, in a window of its own. It has its own connection to the Pi and
+/// doesn't control the radio. Its choices are kept with the other settings.
+/// </summary>
+internal sealed class SpectrumForm : Form
+{
+    private const int DrawMs = 40;
+
+    // Enough for a couple of seconds, if this window can't draw for a while.
+    private const int WaitingRows = 100;
+
+    private static readonly int[] _rates = [1, 2, 5, 25];
+    private static readonly Color _page = Color.FromArgb(18, 22, 26);
+    private static readonly Color _text = Color.FromArgb(232, 236, 239);
+
+    private readonly ComboBox _receiver = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
+    private readonly ComboBox _rate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 60 };
+    private readonly CheckBox _smooth = new() { Text = "Smooth the trace", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
+    private readonly CheckBox _automatic = new() { Text = "Automatic level", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
+    private readonly TrackBar _floor = MakeSlider(0, SpectrumPicture.HighestFloor, "Floor");
+    private readonly TrackBar _range = MakeSlider(SpectrumPicture.SmallestRange, SpectrumPicture.LargestRange, "Range");
+    private readonly Label _state = new() { AutoSize = true, Margin = new Padding(3, 3, 3, 8) };
+    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+    private readonly SpectrumView _main = new("Main") { Dock = DockStyle.Fill };
+    private readonly SpectrumView _sub = new("Sub") { Dock = DockStyle.Fill };
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = DrawMs };
+    private readonly TrafficMeter _traffic = new();
+
+    private ClientSettings _settings;
+    private string _server;
+    private Feed? _feed;
+    private long _bytesCounted;
+    private bool _showing;
+
+    public SpectrumForm(ClientSettings settings, string server)
+    {
+        _settings = settings;
+        _server = server;
+        Text = "SCU-LAN101 spectrum";
+        Font = new Font("Segoe UI", 10F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        BackColor = _page;
+        ForeColor = _text;
+        ClientSize = new Size(1040, 620);
+        MinimumSize = new Size(480, 320);
+        Padding = new Padding(8);
+
+        _receiver.Items.AddRange(["Main", "Sub", "Both"]);
+        foreach (int every in _rates)
+        {
+            _rate.Items.Add(SpectrumClient.RowsPerSecond / every);
+        }
+
+        FlowLayoutPanel controls = new() { AutoSize = true, Dock = DockStyle.Fill };
+        controls.Controls.AddRange([Caption("Receiver"), _receiver, Caption("Rows a second"), _rate, _smooth, _automatic,
+            Caption("Floor"), _floor, Caption("Range"), _range]);
+        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        _layout.Controls.Add(controls, 0, 0);
+        _layout.Controls.Add(_state, 0, 1);
+        _layout.Controls.Add(_main, 0, 2);
+        _layout.Controls.Add(_sub, 0, 3);
+        Controls.Add(_layout);
+        ShowSettings();
+
+        _receiver.SelectionChangeCommitted += (_, _) => ChangeFeed();
+        _rate.SelectionChangeCommitted += (_, _) => ChangeFeed();
+        _smooth.CheckedChanged += (_, _) => ChangeLevels();
+        _automatic.CheckedChanged += (_, _) => ChangeAutomatic();
+        _floor.ValueChanged += (_, _) => ChangeLevels();
+        _range.ValueChanged += (_, _) => ChangeLevels();
+        _timer.Tick += (_, _) => TakeRows();
+        Shown += (_, _) => Connect();
+        FormClosed += (_, _) => Disconnect();
+    }
+
+    /// <summary>Changes to other settings, which this window then keeps up to date, or another address.</summary>
+    public void Use(ClientSettings settings, string server)
+    {
+        bool reconnect = server != _server || settings.SpectrumReceivers != ChosenReceivers || settings.SpectrumEvery != ChosenEvery;
+        _settings = settings;
+        _server = server;
+        ShowSettings();
+        if (reconnect)
+        {
+            Connect();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private SpectrumReceivers ChosenReceivers => (SpectrumReceivers)_receiver.SelectedIndex;
+
+    private int ChosenEvery => _rates[_rate.SelectedIndex];
+
+    private static Label Caption(string text)
+    {
+        return new Label { Text = text, AutoSize = true, Margin = new Padding(12, 7, 0, 3) };
+    }
+
+    private static TrackBar MakeSlider(int least, int most, string name)
+    {
+        return new TrackBar { Minimum = least, Maximum = most, TickStyle = TickStyle.None, AutoSize = false, Width = 100, Height = 28, AccessibleName = name };
+    }
+
+    private void ShowSettings()
+    {
+        // Setting one control mustn't save the others' old values.
+        _showing = true;
+        _receiver.SelectedIndex = (int)_settings.SpectrumReceivers;
+        int rate = Array.FindLastIndex(_rates, every => every <= _settings.SpectrumEvery);
+        _rate.SelectedIndex = Math.Max(0, rate);
+        _settings.SpectrumEvery = ChosenEvery;
+        _smooth.Checked = _settings.SpectrumSmooth;
+        _automatic.Checked = _settings.SpectrumAutomatic;
+        _floor.Value = _settings.SpectrumFloor;
+        _range.Value = _settings.SpectrumRange;
+        _showing = false;
+        ApplyLevels();
+        ShowReceivers();
+    }
+
+    private void ChangeAutomatic()
+    {
+        SpectrumPicture picture = (ChosenReceivers == SpectrumReceivers.Sub ? _sub : _main).Picture;
+        if (!_showing && !_automatic.Checked && picture.Latest is not null)
+        {
+            // Start the slider from what is on the screen.
+            _floor.Value = Math.Clamp((int)Math.Round(picture.Lowest), _floor.Minimum, _floor.Maximum);
+        }
+
+        ChangeLevels();
+    }
+
+    private void ChangeLevels()
+    {
+        if (_showing)
+        {
+            return;
+        }
+
+        _settings.SpectrumSmooth = _smooth.Checked;
+        _settings.SpectrumAutomatic = _automatic.Checked;
+        _settings.SpectrumFloor = _floor.Value;
+        _settings.SpectrumRange = _range.Value;
+        ApplyLevels();
+    }
+
+    private void ApplyLevels()
+    {
+        _floor.Enabled = !_automatic.Checked;
+        foreach (SpectrumView view in (SpectrumView[])[_main, _sub])
+        {
+            view.Picture.Smooth = _smooth.Checked;
+            view.Picture.Automatic = _automatic.Checked;
+            view.Picture.Floor = _floor.Value;
+            view.Picture.Range = _range.Value;
+            view.Invalidate();
+        }
+    }
+
+    private void ShowReceivers()
+    {
+        // Not read back from Visible, which is false for everything until the window is open.
+        bool main = ChosenReceivers != SpectrumReceivers.Sub;
+        bool sub = ChosenReceivers != SpectrumReceivers.Main;
+        _main.Visible = main;
+        _sub.Visible = sub;
+        _layout.RowStyles[2].Height = main ? 50 : 0;
+        _layout.RowStyles[3].Height = sub ? 50 : 0;
+    }
+
+    private void ChangeFeed()
+    {
+        _settings.SpectrumReceivers = ChosenReceivers;
+        _settings.SpectrumEvery = ChosenEvery;
+        ShowReceivers();
+        Connect();
+    }
+
+    private void Connect()
+    {
+        Disconnect();
+        _main.Clear();
+        _sub.Clear();
+        _bytesCounted = 0;
+        _feed = new Feed(_server, ChosenReceivers, ChosenEvery);
+        _timer.Start();
+    }
+
+    private void Disconnect()
+    {
+        _timer.Stop();
+        Feed? feed = _feed;
+        _feed = null;
+        if (feed is not null)
+        {
+            _ = feed.Client.DisposeAsync().AsTask();
+        }
+    }
+
+    private void TakeRows()
+    {
+        if (_feed is not Feed feed)
+        {
+            return;
+        }
+
+        while (feed.Rows.TryDequeue(out SpectrumRow? row))
+        {
+            SpectrumView view = row.IsSub ? _sub : _main;
+            view.Picture.Add(row);
+            view.Invalidate();
+        }
+
+        long bytes = feed.Client.BytesReceived;
+        _traffic.Add((int)(bytes - _bytesCounted));
+        _bytesCounted = bytes;
+        _traffic.Update();
+        ShowState(feed);
+    }
+
+    private void ShowState(Feed feed)
+    {
+        string text = !feed.Client.IsConnected ? feed.Client.State
+            : feed.Status is not SpectrumStatus status ? "Connected"
+            : status.FramesPerSecond == 0 ? $"No spectrum: {status.Message}"
+            : $"Receiving, {_traffic.MegabitsPerSecond:F2} Mbit/s. "
+                + $"Rows lost: {status.PacketsMissed} between the Pico and the Pi, {feed.Client.RowsSkipped} left out for a slow network";
+        if (_state.Text != text)
+        {
+            _state.Text = text;
+        }
+    }
+
+    /// <summary>One connection, and what it has brought that isn't drawn yet.</summary>
+    private sealed class Feed
+    {
+        private volatile SpectrumStatus? _status;
+
+        public Feed(string server, SpectrumReceivers receivers, int every)
+        {
+            Client = new SpectrumClient(server, receivers, every);
+            Client.StatusReceived += status => _status = status;
+            Client.RowReceived += row =>
+            {
+                Rows.Enqueue(row);
+                if (Rows.Count > WaitingRows)
+                {
+                    Rows.TryDequeue(out _);
+                }
+            };
+            Client.Start();
+        }
+
+        public SpectrumClient Client { get; }
+        public ConcurrentQueue<SpectrumRow> Rows { get; } = new();
+        public SpectrumStatus? Status => _status;
+    }
+}

@@ -12,6 +12,8 @@ Open `http://<Pi address>:8080/spectrum` in a browser, or follow the link on the
 - The horizontal lines are about 10 dB apart. The radio sends no absolute level, so they have no numbers.
 - When you tune, older rows move so that a signal stays in one column.
 
+The Windows client has the same picture in a window of its own: press **Spectrum**. It works whether or not the audio is running, and its choices are part of the client's profiles, so a profile for a slow link can ask for fewer rows. The window says how much of the network the spectrum is using.
+
 The server reads the port in `SCULAN101_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
 
 When nothing arrives, the page and the dashboard say why:
@@ -24,12 +26,98 @@ When nothing arrives, the page and the dashboard say why:
 
 ## For programs
 
-This is our own format, for our page and for trying things out. It isn't the SCU-LAN10's, which is still to be documented ([scu-lan10-protocol.md](scu-lan10-protocol.md)); 101Cats will need that, or an addition that reads this.
+This is our own format, not the SCU-LAN10's, which is still to be documented ([scu-lan10-protocol.md](scu-lan10-protocol.md)). A C# program should use the library below. Any other can read the feed directly.
+
+### The C# library
+
+`host/src/ScuLan101.Spectrum` is a library for .NET 8 or later. It uses no packages, no user interface and nothing that only Windows has. It is under the BSD 3-Clause licence, unlike the rest of this repository, so a program under another licence can include it. To keep it so, never put GPL code in it or make it refer to our other projects.
+
+| Class | What it does |
+|---|---|
+| `SpectrumClient` | Connects to the Pi, connects again after a break, and raises `RowReceived` and `StatusReceived`. The events come on a background thread |
+| `SpectrumRow` | One row of one receiver: the levels, VFO, centre and span, with `FrequencyOf` and `PointOf` to go between points and hertz |
+| `SpectrumPicture` | Makes the waterfall's pixels and the averaged trace from the rows, moves old rows when the tuning changes, and follows the noise floor. `Marks` gives round frequencies for an axis |
+| `SpectrumFlow` | The limit on rows waiting on the network. Only the server needs it |
+
+Refer to the project, or build it and refer to `ScuLan101.Spectrum.dll`. `ScuLan101.Client` is an example with Windows Forms (`SpectrumForm.cs`, `SpectrumView.cs`).
+
+This is a complete waterfall for Avalonia, tried with .NET 10 and Avalonia 12.1.6:
+
+```csharp
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using ScuLan101.Spectrum;
+
+/// <summary>Shows one receiver's waterfall while it is on the screen.</summary>
+public sealed class SpectrumWaterfall : Control
+{
+    private readonly SpectrumPicture _picture = new();
+    private SpectrumClient? _client;
+    private WriteableBitmap? _bitmap;
+
+    public string Server { get; init; } = "";
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _client = new SpectrumClient(Server, SpectrumReceivers.Main);
+        _client.RowReceived += row => Dispatcher.UIThread.Post(() => Show(row));
+        _client.Start();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _ = _client?.DisposeAsync().AsTask();
+        _client = null;
+    }
+
+    private void Show(SpectrumRow row)
+    {
+        _picture.Add(row);
+        if (_bitmap is null || _bitmap.PixelSize.Width != _picture.Width)
+        {
+            _bitmap = new WriteableBitmap(new PixelSize(_picture.Width, _picture.Rows), new Vector(96, 96),
+                PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        }
+
+        using (ILockedFramebuffer frame = _bitmap.Lock())
+        {
+            for (int y = 0; y < _picture.Rows; y++)
+            {
+                Marshal.Copy(_picture.Pixels, y * _picture.Width, frame.Address + (y * frame.RowBytes), _picture.Width);
+            }
+        }
+
+        InvalidateVisual();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (_bitmap is not null)
+        {
+            context.DrawImage(_bitmap, new Rect(Bounds.Size));
+        }
+    }
+}
+```
+
+For the trace, draw `picture.Trace` with `picture.HeightOf(level)`, which is 0 at the bottom and 1 at the top. A row's 850 points go a little beyond its span at each end.
+
+### The feed
 
 Open a WebSocket to `ws://<Pi address>:8080/spectrum-data`. Query:
 
 - `receiver`: `main`, `sub` or `both` (the default).
 - `every`: `1` for all 25 rows a second (the default), `2` for every other one, up to `25`.
+- `ack`: `1` if the viewer will say how many rows have reached it. Use this on anything but a local network.
+
+With `ack=1` the server never has more than 16 rows on their way, about 14 KB. When the network can't keep up it leaves rows out, and sends a new one when there is room. Without it, rows can pile up in the network's own buffers, where they arrive late and hold up the audio on the same link. The viewer counts the binary messages it has received since it connected, and sends the total as a binary message of 4 bytes (uint32, little-endian), at least once every 4 rows. A server from before this was added ignores both.
 
 **Text messages** come once a second: the state of the link, as JSON with `picoConnected`, `message`, `framesPerSecond`, `packetsMissed`, `firmware` and `notSent`.
 
@@ -54,8 +142,10 @@ Open a WebSocket to `ws://<Pi address>:8080/spectrum-data`. Query:
 
 The frequency of point *i* is `centre + (i - centrePoint) * span / spanPoints`.
 
-Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). `receiver=main&every=5` takes about a tenth of that. A viewer that can't keep up loses rows and doesn't fall behind.
+Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). `receiver=main&every=5` takes about a tenth of that. A viewer that can't keep up loses rows. With `ack=1` it also never falls far behind.
 
 ## Testing without a radio
+
+`dotnet test host/tests/ScuLan101.Server.Tests` tests the library, and its connection to the server's feed, on Windows or the Pi.
 
 `host/tests/spectrum/run.sh` tests all this on the Pi with a simulated Pico and a separate server. `host/tests/spectrum/fakepico.py` can also play one of Colin's recordings.

@@ -420,7 +420,7 @@ internal static class Program
     }
 
     internal static async Task LogReportsUntilCloseAsync(WebSocket socket, IPAddress? remote, ILogger logger,
-        CancellationTokenSource stop)
+        CancellationTokenSource stop, Action<ReadOnlyMemory<byte>>? onBinary = null)
     {
         byte[] message = new byte[1024];
         try
@@ -431,6 +431,11 @@ internal static class Program
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     break;
+                }
+
+                if (result.MessageType == WebSocketMessageType.Binary && result.EndOfMessage)
+                {
+                    onBinary?.Invoke(message.AsMemory(0, result.Count));
                 }
 
                 if (result.MessageType == WebSocketMessageType.Text && result.EndOfMessage)

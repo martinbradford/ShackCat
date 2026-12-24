@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ScuLan101.Protocol\ScuLan101.Protocol.csproj" />
+    <ProjectReference Include="..\ScuLan101.Spectrum\ScuLan101.Spectrum.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />

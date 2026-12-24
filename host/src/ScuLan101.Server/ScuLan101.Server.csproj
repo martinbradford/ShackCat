@@ -12,6 +12,7 @@
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
     <PackageReference Include="YaesuAccScope" Version="0.4.1" />
     <ProjectReference Include="..\ScuLan101.Protocol\ScuLan101.Protocol.csproj" />
+    <ProjectReference Include="..\ScuLan101.Spectrum\ScuLan101.Spectrum.csproj" />
     <!-- A git submodule: after cloning, run git submodule update with init -->
     <ProjectReference Include="..\..\..\third_party\tapo-csharp\TapoCSharp\TapoCSharp.csproj" />
     <InternalsVisibleTo Include="ScuLan101.Server.Tests" />

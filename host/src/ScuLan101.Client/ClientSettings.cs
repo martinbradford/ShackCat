@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using ScuLan101.Protocol;
+using ScuLan101.Spectrum;
 
 namespace ScuLan101.Client;
 
@@ -27,6 +28,12 @@ internal sealed class ClientSettings
     private const string RawCatPortName = "SCULAN101_RAW_CAT_PORT";
     private const string BufferName = "SCULAN101_BUFFER_MS";
     private const string ChannelName = "SCULAN101_RX_CHANNEL";
+    private const string SpectrumReceiversName = "SCULAN101_SPECTRUM_RECEIVER";
+    private const string SpectrumEveryName = "SCULAN101_SPECTRUM_EVERY";
+    private const string SpectrumAutomaticName = "SCULAN101_SPECTRUM_AUTO";
+    private const string SpectrumFloorName = "SCULAN101_SPECTRUM_FLOOR";
+    private const string SpectrumRangeName = "SCULAN101_SPECTRUM_RANGE";
+    private const string SpectrumSmoothName = "SCULAN101_SPECTRUM_SMOOTH";
 
     public const int MaximumSilenceMs = 10000;
 
@@ -66,6 +73,19 @@ internal sealed class ClientSettings
     /// <summary>How far behind each received block its repeat should be, over UDP.</summary>
     public int RepeatMs { get; set; }
 
+    /// <summary>Which receivers the spectrum window shows.</summary>
+    public SpectrumReceivers SpectrumReceivers { get; set; }
+
+    /// <summary>1 for all 25 rows a second, 2 for every other one and so on.</summary>
+    public int SpectrumEvery { get; set; }
+
+    /// <summary>The spectrum follows the noise floor, instead of using <see cref="SpectrumFloor"/>.</summary>
+    public bool SpectrumAutomatic { get; set; }
+
+    public int SpectrumFloor { get; set; }
+    public int SpectrumRange { get; set; }
+    public bool SpectrumSmooth { get; set; }
+
     public static ClientSettings Load()
     {
         ClientSettings settings = new()
@@ -100,6 +120,17 @@ internal sealed class ClientSettings
                 ? repeat
                 : 80,
             AutomaticBuffer = Environment.GetEnvironmentVariable(AutomaticName)?.Trim() != "0",
+            SpectrumReceivers = Environment.GetEnvironmentVariable(SpectrumReceiversName)?.Trim().ToUpperInvariant() switch
+            {
+                "SUB" => SpectrumReceivers.Sub,
+                "BOTH" => SpectrumReceivers.Both,
+                _ => SpectrumReceivers.Main,
+            },
+            SpectrumEvery = LoadNumber(SpectrumEveryName, 1),
+            SpectrumAutomatic = Environment.GetEnvironmentVariable(SpectrumAutomaticName)?.Trim() != "0",
+            SpectrumFloor = LoadNumber(SpectrumFloorName, 60),
+            SpectrumRange = LoadNumber(SpectrumRangeName, 120),
+            SpectrumSmooth = Environment.GetEnvironmentVariable(SpectrumSmoothName)?.Trim() != "0",
         };
         settings.KeepInRange();
         return settings;
@@ -138,6 +169,9 @@ internal sealed class ClientSettings
         AcceptedSilenceMs = Math.Clamp(AcceptedSilenceMs, 0, MaximumSilenceMs);
         SmallestMs = Math.Clamp(SmallestMs, 40, 500);
         RepeatMs = Math.Clamp(RepeatMs, AudioPacket.ShortestRepeatMs, AudioPacket.LongestRepeatMs);
+        SpectrumEvery = Math.Clamp(SpectrumEvery, 1, SpectrumClient.MaximumEvery);
+        SpectrumFloor = Math.Clamp(SpectrumFloor, 0, SpectrumPicture.HighestFloor);
+        SpectrumRange = Math.Clamp(SpectrumRange, SpectrumPicture.SmallestRange, SpectrumPicture.LargestRange);
     }
 
     public void Save()
@@ -157,6 +191,17 @@ internal sealed class ClientSettings
         SaveOne(SmallestName, SmallestMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(RepeatName, RepeatMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveOne(SpectrumReceiversName, SpectrumReceivers.ToString().ToLowerInvariant());
+        SaveOne(SpectrumEveryName, SpectrumEvery.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveOne(SpectrumAutomaticName, SpectrumAutomatic ? "1" : "0");
+        SaveOne(SpectrumFloorName, SpectrumFloor.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveOne(SpectrumRangeName, SpectrumRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveOne(SpectrumSmoothName, SpectrumSmooth ? "1" : "0");
+    }
+
+    private static int LoadNumber(string name, int usual)
+    {
+        return int.TryParse(Environment.GetEnvironmentVariable(name), out int number) ? number : usual;
     }
 
     private static AudioFormat LoadFormat(string name)
