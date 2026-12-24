@@ -21,6 +21,9 @@ Status: working on our FTdx101D since 2026-12-24, on a breadboard. The cable is 
 
 - Martin checked the ACC signals with an oscilloscope. All of them matched Colin's documentation.
 - The Pico 2W then captured the radio live: 25 rows a second from Main and from Sub, frequencies that match CAT, and a picture that matches the radio's own scope. The frame layout is therefore the MP's.
+- A run of 70 minutes, 15:05 to 16:15, gave 105,009 rows from each receiver, with none missing or malformed. The Pico's counts of rows lost and not sent never moved.
+
+During that run the Pi also carried audio with no overruns, and CAT answered in about 6 ms. The whole Pi stayed under 10% load and reached 29 °C at most, with no throttling. The server used about 16% of one core, and about 34% once the laptop's client joined at 15:41.
 
 ## Licensing
 
