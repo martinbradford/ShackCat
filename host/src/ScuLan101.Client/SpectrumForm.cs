@@ -46,7 +46,12 @@ internal sealed class SpectrumForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = _page;
         ForeColor = _text;
-        ClientSize = new Size(1040, 620);
+        ClientSize = LogicalToDeviceUnits(new Size(1040, 620));
+        foreach (Control control in (Control[])[_receiver, _rate, _floor, _range])
+        {
+            control.Size = LogicalToDeviceUnits(control.Size);
+        }
+
         MinimumSize = new Size(480, 320);
         Padding = new Padding(8);
 

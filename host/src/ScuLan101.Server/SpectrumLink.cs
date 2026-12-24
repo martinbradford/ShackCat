@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -109,6 +110,8 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
         }
 
         bool heard = false;
+        long opened = Stopwatch.GetTimestamp();
+        StartUpLosses losses = new();
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.WhenAny(failed.Task, Task.Delay(_checkInterval, stoppingToken));
@@ -125,7 +128,8 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
             int frames = Interlocked.Exchange(ref _framesSinceCheck, 0);
             AccStatus? status = reader.LastStatus;
             heard |= frames > 0 || status is not null;
-            Publish(new Snapshot(heard, Explain(heard, frames), frames, reader.PacketsMissed, status?.FirmwareVersion, status?.NotSent));
+            long lost = losses.LostSince(reader.PacketsMissed, Stopwatch.GetElapsedTime(opened));
+            Publish(new Snapshot(heard, Explain(heard, frames), frames, lost, status?.FirmwareVersion, status?.NotSent));
         }
 
         return "the server is stopping";

@@ -65,6 +65,17 @@ public sealed class SpectrumTests
     }
 
     [Fact]
+    public void LossesFromBeforeTheServerListenedAreLeftOut()
+    {
+        StartUpLosses losses = new();
+
+        Assert.Equal(0, losses.LostSince(0, TimeSpan.FromSeconds(1)));
+        Assert.Equal(0, losses.LostSince(624, TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, losses.LostSince(624, TimeSpan.FromSeconds(7)));
+        Assert.Equal(3, losses.LostSince(627, TimeSpan.FromMinutes(5)));
+    }
+
+    [Fact]
     public void OnlyAWindowOfRowsIsEverOnItsWay()
     {
         SpectrumFlow flow = new();

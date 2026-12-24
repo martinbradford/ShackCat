@@ -119,7 +119,7 @@ Open a WebSocket to `ws://<Pi address>:8080/spectrum-data`. Query:
 
 With `ack=1` the server never has more than 16 rows on their way, about 14 KB. When the network can't keep up it leaves rows out, and sends a new one when there is room. Without it, rows can pile up in the network's own buffers, where they arrive late and hold up the audio on the same link. The viewer counts the binary messages it has received since it connected, and sends the total as a binary message of 4 bytes (uint32, little-endian), at least once every 4 rows. A server from before this was added ignores both.
 
-**Text messages** come once a second: the state of the link, as JSON with `picoConnected`, `message`, `framesPerSecond`, `packetsMissed`, `firmware` and `notSent`.
+**Text messages** come once a second: the state of the link, as JSON with `picoConnected`, `message`, `framesPerSecond`, `packetsMissed`, `firmware` and `notSent`. `packetsMissed` leaves out the first 6 seconds after the server opens the port, so it doesn't count rows from before the server was listening.
 
 **Binary messages** are one row of one receiver each, 882 bytes. Numbers are little-endian.
 

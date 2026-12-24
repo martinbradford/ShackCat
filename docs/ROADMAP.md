@@ -7,7 +7,7 @@ Primary objective: reliability (no packet drops or audio dropouts, controlled la
 ## Where we are (2026-12-24)
 
 - **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum from the Pico 2W on a breadboard.
-- **Built, waiting to go on the Pi:** the limit that stops the spectrum from holding up audio on a slow link.
+- **Built, waiting to go on the Pi:** the limit that stops the spectrum from holding up audio on a slow link, and a count of lost rows that leaves out those from before the server started.
 - **Next for the hardware:** make the [ACC cable](SCU-LAN101-ACC-Pinout.md), then a 12-hour run.
 - **Next for the software:** the spectrum in 101Cats, with our library.
 - **Not started:** the original Yaesu protocol, for which the SCU-LAN10's traffic has to be captured first.
@@ -66,7 +66,7 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [ ] Finished unit: hardware UART to the Pi in place of USB (GP16 to GP19 kept free for it)
 - [x] Live test on the radio (2026-12-24): 25 rows a second from both receivers, matching CAT and the radio's own scope
 - [ ] 12-hour soak on the radio, which also checks the falling-edge sampling over time
-- [ ] Don't count the rows from before the server opened the Pico's port as lost (about 625 at each cold start)
+- [x] Don't count the rows from before the server opened the Pico's port as lost (about 625 at each cold start). Goes on the Pi with the next update
 - [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
 - [x] Spectrum library for C# programs (`ScuLan101.Spectrum`), and a spectrum window in the Windows client
 - [ ] Spectrum in 101Cats, with that library

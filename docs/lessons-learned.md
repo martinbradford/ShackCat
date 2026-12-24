@@ -9,7 +9,7 @@ What this project has taught us so far, up to 2026-12-24. Each links to the deta
 - **Sample when the data is steady.** The data line changes as the clock rises, so the Pico reads as it falls, with at least 244 ns to spare instead of a few. [pico-capture-design.md](pico-capture-design.md#sampling-edge-falling)
 - **A simulated radio found the faults early.** The self-test inside the Pico ran for an hour, 89,999 frames, with no wrong bytes, before the real radio was connected.
 - **Linux echoes what a serial port receives** until a program turns that off. The Pico's own data came back to it, was taken for commands, and restarted it. It now accepts a command only with silence on either side.
-- **A count of lost rows needs a sensible start.** At every cold start about 625 rows are counted as lost, because the Pico starts about 25 seconds before the server opens its port. Nothing is wrong, but the number misleads.
+- **A count of lost rows needs a sensible start.** At every cold start about 625 rows are counted as lost, because the Pico starts about 25 seconds before the server opens its port. Nothing was wrong, but the number looked like a fault. The server now leaves out its first 6 seconds.
 - **Not every signal on the screen is ours.** Interference at 7.054 to 7.066 MHz looked as if it might come from the Pi. It stayed at full strength with the Pi switched off, and later vanished by itself. Its source is unknown. Switch a suspect off before trying to cure it.
 
 ## Audio and the network

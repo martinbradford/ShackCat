@@ -217,7 +217,7 @@ internal sealed class MainForm : Form
         for (int i = 0; i < ClientProfiles.Count; i++)
         {
             int slot = i;
-            Button button = new() { Size = new Size(140, 34), Margin = new Padding(3, 2, 3, 2), AutoEllipsis = true, UseMnemonic = false };
+            Button button = new() { Size = LogicalToDeviceUnits(new Size(140, 34)), Margin = new Padding(3, 2, 3, 2), AutoEllipsis = true, UseMnemonic = false };
             button.Click += (_, _) => LoadProfile(slot);
             button.MouseUp += (_, e) =>
             {
