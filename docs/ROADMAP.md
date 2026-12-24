@@ -70,6 +70,9 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Don't count the rows from before the server opened the Pico's port as lost (about 625 at each cold start)
 - [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
 - [x] Spectrum library for C# programs (`ScuLan101.Spectrum`), and a spectrum window in the Windows client
+- [x] Audio spectrum and oscilloscope in the feed and the library, sent only on request, and the audio spectrum in the Windows client ([spectrum.md](spectrum.md)). Tested with recordings and a simulated Pico
+- [ ] Check the audio spectrum on the radio
+- [ ] Oscilloscope display in the Windows client, if wanted
 - [ ] Spectrum in 101Cats, with that library
 - [ ] Spectrum input from the Pico in the Pi server, in both protocol modes
 - [ ] Spectrum interop with 101Cats; soak with all three streams

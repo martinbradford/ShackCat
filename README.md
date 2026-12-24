@@ -107,6 +107,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_SPECTRUM_FLOOR` | `60` | Level at the bottom of the picture, 0 to 220 |
 | `SCULAN101_SPECTRUM_RANGE` | `120` | Levels shown above the bottom, 20 to 250 |
 | `SCULAN101_SPECTRUM_SMOOTH` | `1` | `1` averages the trace over the last few rows |
+| `SCULAN101_SPECTRUM_AUDIO` | `0` | `1` also shows the audio spectrum. Set by **Audio** in the **Spectrum** window |
 | `SCULAN101_CAT_COM_PORT` | (none) | The client's end of a pair of virtual COM ports |
 | `SCULAN101_TX_INPUT_DEVICE` | (none) | Name of the sound input to send as transmit audio, normally a virtual cable |
 

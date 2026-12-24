@@ -5,7 +5,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>Reads the FTdx101D's spectrum from an SCU-LAN101 server, and makes a waterfall of it. Works with any user interface.</Description>
     <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>

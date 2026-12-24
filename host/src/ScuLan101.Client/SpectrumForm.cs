@@ -23,14 +23,17 @@ internal sealed class SpectrumForm : Form
 
     private readonly ComboBox _receiver = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
     private readonly ComboBox _rate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 60 };
-    private readonly CheckBox _smooth = new() { Text = "Smooth the trace", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
+    private readonly CheckBox _smooth = new() { Text = "Smooth", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
     private readonly CheckBox _automatic = new() { Text = "Automatic level", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
+    private readonly CheckBox _audio = new() { Text = "Audio", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
     private readonly TrackBar _floor = MakeSlider(0, SpectrumPicture.HighestFloor, "Floor");
     private readonly TrackBar _range = MakeSlider(SpectrumPicture.SmallestRange, SpectrumPicture.LargestRange, "Range");
     private readonly Label _state = new() { AutoSize = true, Margin = new Padding(3, 3, 3, 8) };
-    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
+    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5 };
     private readonly SpectrumView _main = new("Main") { Dock = DockStyle.Fill };
     private readonly SpectrumView _sub = new("Sub") { Dock = DockStyle.Fill };
+    private readonly SpectrumView _mainAudio = new("Main", true) { Dock = DockStyle.Fill };
+    private readonly SpectrumView _subAudio = new("Sub", true) { Dock = DockStyle.Fill };
     private readonly LinkLabel _credit = new()
     {
         Text = "Spectrum decoding by Colin MM5AGM",
@@ -74,8 +77,10 @@ internal sealed class SpectrumForm : Form
         }
 
         FlowLayoutPanel controls = new() { AutoSize = true, Dock = DockStyle.Fill };
-        controls.Controls.AddRange([Caption("Receiver"), _receiver, Caption("Rows a second"), _rate, _smooth, _automatic,
+        controls.Controls.AddRange([Caption("Receiver"), _receiver, Caption("Rows a second"), _rate, _smooth, _audio, _automatic,
             Caption("Floor"), _floor, Caption("Range"), _range]);
+        _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 0));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -85,12 +90,20 @@ internal sealed class SpectrumForm : Form
         _layout.Controls.Add(_state, 0, 1);
         _layout.Controls.Add(_main, 0, 2);
         _layout.Controls.Add(_sub, 0, 3);
+        _layout.Controls.Add(_mainAudio, 1, 2);
+        _layout.Controls.Add(_subAudio, 1, 3);
         _layout.Controls.Add(_credit, 0, 4);
+        foreach (Control control in (Control[])[controls, _state, _credit])
+        {
+            _layout.SetColumnSpan(control, 2);
+        }
+
         Controls.Add(_layout);
         ShowSettings();
 
         _receiver.SelectionChangeCommitted += (_, _) => ChangeFeed();
         _rate.SelectionChangeCommitted += (_, _) => ChangeFeed();
+        _audio.CheckedChanged += (_, _) => ChangeAudio();
         _smooth.CheckedChanged += (_, _) => ChangeLevels();
         _automatic.CheckedChanged += (_, _) => ChangeAutomatic();
         _floor.ValueChanged += (_, _) => ChangeLevels();
@@ -104,7 +117,8 @@ internal sealed class SpectrumForm : Form
     /// <summary>Changes to other settings, which this window then keeps up to date, or another address.</summary>
     public void Use(ClientSettings settings, string server)
     {
-        bool reconnect = server != _server || settings.SpectrumReceivers != ChosenReceivers || settings.SpectrumEvery != ChosenEvery;
+        bool reconnect = server != _server || settings.SpectrumReceivers != ChosenReceivers || settings.SpectrumEvery != ChosenEvery
+            || settings.SpectrumAudio != _audio.Checked;
         _settings = settings;
         _server = server;
         ShowSettings();
@@ -159,6 +173,7 @@ internal sealed class SpectrumForm : Form
         _rate.SelectedIndex = Math.Max(0, rate);
         _settings.SpectrumEvery = ChosenEvery;
         _smooth.Checked = _settings.SpectrumSmooth;
+        _audio.Checked = _settings.SpectrumAudio;
         _automatic.Checked = _settings.SpectrumAutomatic;
         _floor.Value = _settings.SpectrumFloor;
         _range.Value = _settings.SpectrumRange;
@@ -177,6 +192,16 @@ internal sealed class SpectrumForm : Form
         }
 
         ChangeLevels();
+    }
+
+    private void ChangeAudio()
+    {
+        if (!_showing)
+        {
+            _settings.SpectrumAudio = _audio.Checked;
+            ShowReceivers();
+            Connect();
+        }
     }
 
     private void ChangeLevels()
@@ -204,6 +229,13 @@ internal sealed class SpectrumForm : Form
             view.Picture.Range = _range.Value;
             view.Invalidate();
         }
+
+        // The audio always finds its own level.
+        foreach (SpectrumView view in (SpectrumView[])[_mainAudio, _subAudio])
+        {
+            view.Picture.Smooth = _smooth.Checked;
+            view.Invalidate();
+        }
     }
 
     private void ShowReceivers()
@@ -213,6 +245,10 @@ internal sealed class SpectrumForm : Form
         bool sub = ChosenReceivers != SpectrumReceivers.Main;
         _main.Visible = main;
         _sub.Visible = sub;
+        _mainAudio.Visible = main && _audio.Checked;
+        _subAudio.Visible = sub && _audio.Checked;
+        _layout.ColumnStyles[0].Width = _audio.Checked ? 72 : 100;
+        _layout.ColumnStyles[1].Width = _audio.Checked ? 28 : 0;
         _layout.RowStyles[2].Height = main ? 50 : 0;
         _layout.RowStyles[3].Height = sub ? 50 : 0;
     }
@@ -230,8 +266,10 @@ internal sealed class SpectrumForm : Form
         Disconnect();
         _main.Clear();
         _sub.Clear();
+        _mainAudio.Clear();
+        _subAudio.Clear();
         _bytesCounted = 0;
-        _feed = new Feed(_server, ChosenReceivers, ChosenEvery);
+        _feed = new Feed(_server, ChosenReceivers, ChosenEvery, _audio.Checked);
         _timer.Start();
     }
 
@@ -256,6 +294,13 @@ internal sealed class SpectrumForm : Form
         while (feed.Rows.TryDequeue(out SpectrumRow? row))
         {
             SpectrumView view = row.IsSub ? _sub : _main;
+            view.Picture.Add(row);
+            view.Invalidate();
+        }
+
+        while (feed.Audio.TryDequeue(out AudioSpectrumRow? row))
+        {
+            SpectrumView view = row.IsSub ? _subAudio : _mainAudio;
             view.Picture.Add(row);
             view.Invalidate();
         }
@@ -285,23 +330,27 @@ internal sealed class SpectrumForm : Form
     {
         private volatile SpectrumStatus? _status;
 
-        public Feed(string server, SpectrumReceivers receivers, int every)
+        public Feed(string server, SpectrumReceivers receivers, int every, bool audio)
         {
-            Client = new SpectrumClient(server, receivers, every);
+            Client = new SpectrumClient(server, receivers, every, audio);
             Client.StatusReceived += status => _status = status;
-            Client.RowReceived += row =>
-            {
-                Rows.Enqueue(row);
-                if (Rows.Count > WaitingRows)
-                {
-                    Rows.TryDequeue(out _);
-                }
-            };
+            Client.RowReceived += row => Keep(Rows, row);
+            Client.AudioReceived += row => Keep(Audio, row);
             Client.Start();
         }
 
         public SpectrumClient Client { get; }
         public ConcurrentQueue<SpectrumRow> Rows { get; } = new();
+        public ConcurrentQueue<AudioSpectrumRow> Audio { get; } = new();
         public SpectrumStatus? Status => _status;
+
+        private static void Keep<T>(ConcurrentQueue<T> waiting, T row)
+        {
+            waiting.Enqueue(row);
+            if (waiting.Count > WaitingRows)
+            {
+                waiting.TryDequeue(out _);
+            }
+        }
     }
 }

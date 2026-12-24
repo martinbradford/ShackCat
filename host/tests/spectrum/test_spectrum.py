@@ -65,6 +65,9 @@ class Viewer:
         data = self.file.read(length)
         if first & 15 == 1:
             return json.loads(data)
+        if data[0] in (2, 3):
+            kind, sub, attenuator, setting, sequence, count, _, step = struct.unpack_from('<4BI3H', data)
+            return dict(kind=kind, sub=sub, attenuator=attenuator, setting=setting, sequence=sequence, count=count, step=step, data=data[16:])
         names = ('version', 'sub', 'tuned', 'placement', 'sequence', 'vfo', 'centre', 'span', 'passband',
                  'points', 'spanPoints', 'centrePoint')
         row = dict(zip(names, struct.unpack_from('<4B5I3H', data)))
@@ -76,6 +79,15 @@ class Viewer:
         while time.time() < until:
             message = self.read()
             if 'version' in message:
+                rows.append(message)
+        return rows
+
+    def everything(self, seconds):
+        """Rows of every kind, but no states of the link."""
+        until, rows = time.time() + seconds, []
+        while time.time() < until:
+            message = self.read()
+            if 'sequence' in message:
                 rows.append(message)
         return rows
 
@@ -129,6 +141,27 @@ viewer.close()
 viewer = Viewer('?receiver=main&every=5')
 rows = viewer.rows(4)
 check('one receiver, 5 rows a second', 17 <= len(rows) <= 22 and not any(r['sub'] for r in rows), len(rows))
+viewer.close()
+
+viewer = Viewer()
+rows = viewer.everything(2)
+check('no audio for a viewer that does not ask', len(rows) > 90 and all('version' in r for r in rows), len(rows))
+viewer.close()
+
+viewer = Viewer('?audio=1')
+rows = viewer.everything(2)
+heard = [r for r in rows if r.get('kind') == 2]
+check('the audio spectrum on request, without the oscilloscope', len(heard) > 45 and not any(r.get('kind') == 3 for r in rows), len(heard))
+check('each receiver has its own tone', all(r['data'].index(230) * r['step'] == (1500 if r['sub'] else 1000)
+                                            and r['count'] == len(r['data']) == 200 and r['attenuator'] == 1 for r in heard))
+viewer.close()
+
+viewer = Viewer('?receiver=sub&oscilloscope=1')
+rows = viewer.everything(2)
+traces = [r for r in rows if r.get('kind') == 3]
+check('the oscilloscope on request, for one receiver', len(traces) > 45 and all(r['sub'] for r in rows) and not any(r.get('kind') == 2 for r in rows), len(traces))
+check('its settings and columns', all((r['count'], len(r['data']), r['attenuator'], r['setting']) == (200, 400, 2, 4)
+                                      and min(r['data'][::2]) >= 150 and max(r['data'][1::2]) <= 100 for r in traces))
 viewer.close()
 
 slow, quick = Viewer(), Viewer('?receiver=main')

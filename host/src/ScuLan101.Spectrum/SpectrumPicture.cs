@@ -25,12 +25,18 @@ public sealed class SpectrumPicture
     private const float TraceWeight = 0.28f;
     private const double NoiseWeight = 0.05;
 
+    // For audio, the top follows the strongest 3% of the points: up quickly, and down over a few seconds.
+    private const int AudioRange = 60;
+    private const double PeakRise = 0.3;
+    private const double PeakFall = 0.02;
+
     private static readonly int[] _colours = MakeColours();
 
     private readonly Queue<SpectrumRow> _history = new();
     private readonly int[] _counts = new int[256];
     private float[] _mean = [];
-    private double? _noise;
+    private readonly bool _isAudio;
+    private double? _reference;
     private bool _automatic = true;
     private int _floor = 60;
     private int _range = 120;
@@ -41,6 +47,23 @@ public sealed class SpectrumPicture
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1);
         Rows = rows;
+    }
+
+    private SpectrumPicture(int rows, bool isAudio)
+        : this(rows)
+    {
+        _isAudio = isAudio;
+        _range = AudioRange;
+    }
+
+    /// <summary>
+    /// A picture of the audio spectrum, for <see cref="Add(AudioSpectrumRow)"/>. In
+    /// <see cref="Automatic"/> it follows the strongest signals, because a receive filter leaves
+    /// no steady noise floor to follow. Its frequencies are those of the audio.
+    /// </summary>
+    public static SpectrumPicture ForAudio(int rows = 400)
+    {
+        return new SpectrumPicture(rows, true);
     }
 
     /// <summary>
@@ -63,7 +86,7 @@ public sealed class SpectrumPicture
     /// <summary>The level of each point, 0 to 255. <see cref="HeightOf"/> places one on the screen.</summary>
     public ReadOnlySpan<float> Trace => _mean;
 
-    /// <summary>Follow the noise floor, instead of using <see cref="Floor"/>.</summary>
+    /// <summary>Follow the noise floor, or the strongest signals for audio, instead of using <see cref="Floor"/>.</summary>
     public bool Automatic
     {
         get => _automatic;
@@ -97,7 +120,7 @@ public sealed class SpectrumPicture
     }
 
     /// <summary>The level at the bottom now.</summary>
-    public double Lowest => _automatic ? (_noise ?? 0) - BelowNoise : _floor;
+    public double Lowest => !_automatic ? _floor : _isAudio ? (_reference ?? 0) - _range : (_reference ?? 0) - BelowNoise;
 
     /// <summary>How far up the trace a level belongs: 0 at the bottom, 1 at the top.</summary>
     public double HeightOf(double level)
@@ -112,8 +135,9 @@ public sealed class SpectrumPicture
             && before.Levels.Length == row.Levels.Length;
         bool same = sameSpan && before!.CentreHz == row.CentreHz && before.CentrePoint == row.CentrePoint;
         Average(row, same);
-        double noise = LowerQuarter(row.Levels);
-        _noise = sameSpan && _noise is double last ? last + ((noise - last) * NoiseWeight) : noise;
+        double level = LevelAbove(row.Levels, _isAudio ? 0.97 : 0.25);
+        double weight = !_isAudio ? NoiseWeight : level > _reference ? PeakRise : PeakFall;
+        _reference = sameSpan && _reference is double last ? last + ((level - last) * weight) : level;
         Latest = row;
         _history.Enqueue(row);
         if (_history.Count > Rows)
@@ -129,6 +153,32 @@ public sealed class SpectrumPicture
 
         Array.Copy(Pixels, 0, Pixels, Width, Width * (Rows - 1));
         Paint(0, row);
+    }
+
+    /// <summary>Adds a row to a picture made with <see cref="ForAudio"/>.</summary>
+    public void Add(AudioSpectrumRow row)
+    {
+        // The radio keeps the first two points, DC and 20 Hz, at fixed high levels that aren't audio.
+        byte[] levels = [.. row.Levels];
+        if (levels.Length > 2)
+        {
+            levels[0] = levels[1] = levels[2];
+        }
+
+        Add(new SpectrumRow
+        {
+            IsSub = row.IsSub,
+            HasTuning = true,
+            Placement = SpectrumPlacement.Unknown,
+            Sequence = row.Sequence,
+            VfoHz = 0,
+            CentreHz = 0,
+            SpanHz = (long)row.StepHz * levels.Length,
+            PassbandHz = 0,
+            SpanPoints = levels.Length,
+            CentrePoint = 0,
+            Levels = levels,
+        });
     }
 
     /// <summary>Round frequencies to mark on the axis, in hertz, about <paramref name="count"/> of them.</summary>
@@ -166,8 +216,8 @@ public sealed class SpectrumPicture
         }
     }
 
-    /// <summary>The level that a quarter of the points are below, which signals hardly change.</summary>
-    private int LowerQuarter(byte[] levels)
+    /// <summary>The level that this share of the points are below. Signals hardly change a quarter.</summary>
+    private int LevelAbove(byte[] levels, double share)
     {
         Array.Clear(_counts);
         foreach (byte level in levels)
@@ -179,7 +229,7 @@ public sealed class SpectrumPicture
         for (int level = 0; level < _counts.Length; level++)
         {
             below += _counts[level];
-            if (below > levels.Length / 4)
+            if (below > (int)(levels.Length * share))
             {
                 return level;
             }

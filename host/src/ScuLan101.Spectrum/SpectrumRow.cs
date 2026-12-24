@@ -23,7 +23,7 @@ public enum SpectrumPlacement : byte
 /// <see cref="HeaderBytes"/> and then one byte per point, low frequency first and higher for
 /// stronger. Numbers are little-endian.
 /// <code>
-///  0  version, 1          12  centre, Hz (uint32)
+///  0  kind, 1             12  centre, Hz (uint32)
 ///  1  receiver, 0 Main    16  span, Hz (uint32)
 ///     or 1 Sub            20  passband marker, Hz (uint32)
 ///  2  1 if the tuning     24  number of points (uint16)
@@ -71,7 +71,7 @@ public sealed record SpectrumRow
         return CentrePoint + ((hertz - CentreHz) / StepHz);
     }
 
-    /// <summary>Reads a row as sent by the server. False if it's damaged or of another version.</summary>
+    /// <summary>Reads a row as sent by the server. False if it's damaged or something else.</summary>
     public static bool TryDecode(ReadOnlySpan<byte> message, [NotNullWhen(true)] out SpectrumRow? row)
     {
         row = null;

@@ -34,6 +34,7 @@ internal sealed class ClientSettings
     private const string SpectrumFloorName = "SCULAN101_SPECTRUM_FLOOR";
     private const string SpectrumRangeName = "SCULAN101_SPECTRUM_RANGE";
     private const string SpectrumSmoothName = "SCULAN101_SPECTRUM_SMOOTH";
+    private const string SpectrumAudioName = "SCULAN101_SPECTRUM_AUDIO";
 
     public const int MaximumSilenceMs = 10000;
 
@@ -86,6 +87,9 @@ internal sealed class ClientSettings
     public int SpectrumRange { get; set; }
     public bool SpectrumSmooth { get; set; }
 
+    /// <summary>The spectrum window also shows the audio spectrum, which takes more of the network.</summary>
+    public bool SpectrumAudio { get; set; }
+
     public static ClientSettings Load()
     {
         ClientSettings settings = new()
@@ -131,6 +135,7 @@ internal sealed class ClientSettings
             SpectrumFloor = LoadNumber(SpectrumFloorName, 60),
             SpectrumRange = LoadNumber(SpectrumRangeName, 120),
             SpectrumSmooth = Environment.GetEnvironmentVariable(SpectrumSmoothName)?.Trim() != "0",
+            SpectrumAudio = Environment.GetEnvironmentVariable(SpectrumAudioName)?.Trim() == "1",
         };
         settings.KeepInRange();
         return settings;
@@ -197,6 +202,7 @@ internal sealed class ClientSettings
         SaveOne(SpectrumFloorName, SpectrumFloor.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(SpectrumRangeName, SpectrumRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SaveOne(SpectrumSmoothName, SpectrumSmooth ? "1" : "0");
+        SaveOne(SpectrumAudioName, SpectrumAudio ? "1" : "0");
     }
 
     private static int LoadNumber(string name, int usual)

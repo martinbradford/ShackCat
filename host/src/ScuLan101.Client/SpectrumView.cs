@@ -6,7 +6,7 @@ using ScuLan101.Spectrum;
 
 namespace ScuLan101.Client;
 
-/// <summary>Draws one receiver's trace and waterfall. The library makes the picture.</summary>
+/// <summary>Draws one receiver's trace and waterfall, of the band or of its audio. The library makes the picture.</summary>
 internal sealed class SpectrumView : Control
 {
     private const float TraceShare = 0.45f;
@@ -16,6 +16,7 @@ internal sealed class SpectrumView : Control
     private static readonly Color _traceBack = Color.FromArgb(12, 15, 18);
 
     private readonly string _name;
+    private readonly bool _isAudio;
     private readonly Pen _levelPen = new(Color.FromArgb(35, 43, 50));
     private readonly Pen _markPen = new(Color.FromArgb(50, 59, 67));
     private readonly Pen _vfoPen = new(Color.FromArgb(255, 90, 80), 2);
@@ -26,10 +27,12 @@ internal sealed class SpectrumView : Control
     private Bitmap? _waterfall;
     private int? _pointer;
 
-    public SpectrumView(string name)
+    public SpectrumView(string name, bool isAudio = false)
     {
-        _name = name;
-        AccessibleName = $"{name} receiver: spectrum above, waterfall below";
+        _name = isAudio ? $"{name} audio" : name;
+        _isAudio = isAudio;
+        Picture = isAudio ? SpectrumPicture.ForAudio() : new SpectrumPicture();
+        AccessibleName = $"{name} receiver{(isAudio ? "'s audio" : "")}: spectrum above, waterfall below";
         AccessibleRole = AccessibleRole.Graphic;
         BackColor = _card;
         ForeColor = Color.FromArgb(232, 236, 239);
@@ -38,13 +41,17 @@ internal sealed class SpectrumView : Control
         TabStop = false;
     }
 
-    public SpectrumPicture Picture { get; private set; } = new();
+    public SpectrumPicture Picture { get; private set; }
 
     /// <summary>Starts again with an empty picture.</summary>
     public void Clear()
     {
         SpectrumPicture old = Picture;
-        Picture = new SpectrumPicture { Automatic = old.Automatic, Floor = old.Floor, Range = old.Range, Smooth = old.Smooth };
+        Picture = _isAudio ? SpectrumPicture.ForAudio() : new SpectrumPicture();
+        Picture.Automatic = old.Automatic;
+        Picture.Floor = old.Floor;
+        Picture.Range = old.Range;
+        Picture.Smooth = old.Smooth;
         Invalidate();
     }
 
@@ -69,7 +76,7 @@ internal sealed class SpectrumView : Control
         Rectangle heading = new(8, 0, Width - 16, line);
         if (Picture.Latest is not SpectrumRow row)
         {
-            Write(graphics, _name, heading, _soft, TextFormatFlags.Left);
+            Write(graphics, _isAudio ? $"{_name}: none from the Pi" : _name, heading, _soft, TextFormatFlags.Left);
             return;
         }
 
@@ -118,6 +125,18 @@ internal sealed class SpectrumView : Control
 
     private void WriteHeading(Graphics graphics, SpectrumRow row, Rectangle heading)
     {
+        if (_isAudio)
+        {
+            Write(graphics, _name, heading, ForeColor, TextFormatFlags.Left);
+            if (_pointer is int at)
+            {
+                double hertz = row.FrequencyOf(Math.Clamp((double)at / Width, 0, 1) * (row.Levels.Length - 1));
+                Write(graphics, $"{hertz:F0} Hz", heading, _soft, TextFormatFlags.Right);
+            }
+
+            return;
+        }
+
         if (!row.HasTuning)
         {
             Write(graphics, $"{_name}: no frequencies from the radio", heading, _soft, TextFormatFlags.Left);
@@ -148,8 +167,8 @@ internal sealed class SpectrumView : Control
             return;
         }
 
-        int labelWidth = LogicalToDeviceUnits(80);
-        IReadOnlyList<long> marks = Picture.Marks(Math.Clamp(Width / LogicalToDeviceUnits(110), 2, 10));
+        int labelWidth = LogicalToDeviceUnits(_isAudio ? 50 : 80);
+        IReadOnlyList<long> marks = Picture.Marks(Math.Clamp(Width / LogicalToDeviceUnits(_isAudio ? 60 : 110), 2, 10));
         long gap = marks.Count > 1 ? marks[1] - marks[0] : 1;
         string format = "F" + Math.Clamp(6 - (int)Math.Log10(gap), 3, 6).ToString(CultureInfo.InvariantCulture);
         foreach (long mark in marks)
@@ -159,12 +178,13 @@ internal sealed class SpectrumView : Control
             if (x > labelWidth / 2 && x < Width - (labelWidth / 2))
             {
                 Rectangle label = new((int)x - (labelWidth / 2), trace.Bottom, labelWidth, line);
-                Write(graphics, (mark / 1e6).ToString(format, CultureInfo.CurrentCulture), label, _soft, TextFormatFlags.HorizontalCenter);
+                string text = _isAudio ? $"{mark / 1e3} kHz" : (mark / 1e6).ToString(format, CultureInfo.CurrentCulture);
+                Write(graphics, text, label, _soft, TextFormatFlags.HorizontalCenter);
             }
         }
 
         float vfo = ColumnOf(row, row.VfoHz);
-        if (vfo >= 0 && vfo <= Width)
+        if (!_isAudio && vfo >= 0 && vfo <= Width)
         {
             graphics.DrawLine(_vfoPen, vfo, trace.Top, vfo, trace.Bottom);
         }

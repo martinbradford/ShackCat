@@ -4,7 +4,7 @@
 namespace ScuLan101.Spectrum;
 
 /// <summary>
-/// Limits the rows on their way to one viewer. Without it they pile up in the network's own
+/// Limits the rows, of every kind, on their way to one viewer. Without it they pile up in the network's own
 /// buffers on a slow link, where they arrive seconds late and hold up the audio.
 /// </summary>
 /// <remarks>
@@ -19,14 +19,21 @@ public sealed class SpectrumFlow
 
     public const int AcknowledgeEvery = 4;
 
+    private readonly int _window;
     private uint _sent;
     private uint _acknowledged;
+
+    /// <param name="window">The most rows on their way. More kinds of row need more, or the full rate won't fit a distant link.</param>
+    public SpectrumFlow(int window = Window)
+    {
+        _window = window;
+    }
 
     /// <summary>True if there's room for these rows, which then count as sent.</summary>
     public bool TrySend(int rows)
     {
         int onTheirWay = unchecked((int)(_sent - Volatile.Read(ref _acknowledged)));
-        if (onTheirWay + rows > Window)
+        if (onTheirWay + rows > _window)
         {
             return false;
         }

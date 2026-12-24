@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ScuLan101.Spectrum;
+using YaesuAccScope;
 
 namespace ScuLan101.Server.Tests;
 
@@ -62,6 +63,91 @@ public sealed class SpectrumTests
         Assert.False(SpectrumRow.TryDecode(good.AsSpan(0, 31), out _));
         Assert.False(SpectrumRow.TryDecode(good.AsSpan(0, good.Length - 1), out _));
         Assert.False(SpectrumRow.TryDecode(otherVersion, out _));
+    }
+
+    /// <summary>A frame as the radio sends it: each receiver with a tone, and an oscilloscope trace.</summary>
+    private static SpectrumUpdate Frame(uint sequence, int mainTone = 1000, int subTone = 1500)
+    {
+        byte[] frame = new byte[4096];
+        Array.Fill(frame, (byte)195, 0, 2 * Points);
+        Array.Fill(frame, (byte)215, 1700, 1200);
+        BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(3068), 14_074_000);
+        BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(3094), 7_100_000);
+        frame[3062] = frame[3084] = (1 << 6) | 4;
+        foreach ((int start, int tone, byte high) in ((int, int, byte)[])[(1700, mainTone, 180), (2300, subTone, 190)])
+        {
+            frame[start] = 1;
+            frame[start + (tone / 20)] = 35;
+            for (int column = 0; column < 200; column++)
+            {
+                frame[start + 200 + (2 * column)] = high;
+                frame[start + 201 + (2 * column)] = (byte)(column / 2);
+            }
+        }
+
+        // Time t4, oscilloscope attenuator 2, spectrum attenuator 1.
+        frame[3056] = 4 | (2 << 3) | (1 << 5);
+        return SpectrumLink.Update(AccFrame.Parse(frame), sequence);
+    }
+
+    [Fact]
+    public void TheAudioInAFrameReachesTheViewer()
+    {
+        SpectrumUpdate update = Frame(7);
+
+        Assert.True(AudioSpectrumRow.TryDecode(update.MainAudio, out AudioSpectrumRow? main));
+        Assert.True(AudioSpectrumRow.TryDecode(update.SubAudio, out AudioSpectrumRow? sub));
+        Assert.Equal((false, 7u, 1, 20, 200), (main.IsSub, main.Sequence, main.Attenuator, main.StepHz, main.Levels.Length));
+        Assert.Equal((true, 7u, 1, 20, 200), (sub.IsSub, sub.Sequence, sub.Attenuator, sub.StepHz, sub.Levels.Length));
+        Assert.Equal(1000, main.FrequencyOf(Array.IndexOf(main.Levels, (byte)220)));
+        Assert.Equal(1500, sub.FrequencyOf(Array.IndexOf(sub.Levels, (byte)220)));
+        Assert.Equal(50, main.PointOf(1000));
+
+        Assert.True(OscilloscopeRow.TryDecode(update.MainOscilloscope, out OscilloscopeRow? trace));
+        Assert.True(OscilloscopeRow.TryDecode(update.SubOscilloscope, out OscilloscopeRow? subTrace));
+        Assert.Equal((false, 7u, 2, 4, 100, 200), (trace.IsSub, trace.Sequence, trace.Attenuator, trace.TimeSetting, trace.TimeMilliseconds, trace.Columns));
+        Assert.Equal((180, 40), (trace.HighestOf(80), trace.LowestOf(80)));
+        Assert.Equal((true, 190), (subTrace.IsSub, subTrace.HighestOf(80)));
+    }
+
+    [Fact]
+    public void EachKindOfRowIsTakenOnlyForItself()
+    {
+        SpectrumUpdate update = Frame(1);
+        byte[][] messages = [update.Main!, update.MainAudio!, update.MainOscilloscope!];
+        for (int i = 0; i < messages.Length; i++)
+        {
+            byte[] message = messages[i];
+            Assert.Equal(i == 0, SpectrumRow.TryDecode(message, out _));
+            Assert.Equal(i == 1, AudioSpectrumRow.TryDecode(message, out _));
+            Assert.Equal(i == 2, OscilloscopeRow.TryDecode(message, out _));
+            foreach (int length in (int[])[0, 1, 15, message.Length - 1])
+            {
+                Assert.False(SpectrumRow.TryDecode(message.AsSpan(0, length), out _));
+                Assert.False(AudioSpectrumRow.TryDecode(message.AsSpan(0, length), out _));
+                Assert.False(OscilloscopeRow.TryDecode(message.AsSpan(0, length), out _));
+            }
+        }
+    }
+
+    [Fact]
+    public void TheAudioPictureFollowsTheSignalsAndLeavesOutDc()
+    {
+        SpectrumPicture picture = SpectrumPicture.ForAudio(10);
+        for (uint i = 0; i < 100; i++)
+        {
+            byte[] levels = new byte[200];
+            Array.Fill(levels, (byte)180, 10, 140);
+            Array.Fill(levels, (byte)230, 50, 8);
+            levels[0] = levels[1] = 254;
+            picture.Add(new AudioSpectrumRow { IsSub = false, Sequence = i, Attenuator = 0, StepHz = 20, Levels = levels });
+        }
+
+        Assert.Equal([0, 1000, 2000, 3000], picture.Marks(4));
+        Assert.Equal(1, picture.HeightOf(230), 2);
+        Assert.InRange(picture.HeightOf(180), 0.1, 0.25);
+        Assert.Equal(0, picture.HeightOf(picture.Trace[0]));
+        Assert.Equal(50, Array.IndexOf(picture.Pixels, picture.Pixels[52]));
     }
 
     [Fact]
@@ -177,6 +263,74 @@ public sealed class SpectrumTests
         Assert.True(client.IsConnected);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task AudioComesOnlyToAClientThatAsks(bool audio, bool oscilloscope)
+    {
+        await using WebApplication server = await StartServerAsync(0);
+        SpectrumLink link = server.Services.GetRequiredService<SpectrumLink>();
+        int rows = 0, audioRows = 0, traces = 0;
+        await using SpectrumClient client = new(AddressOf(server), SpectrumReceivers.Both, 1, audio, oscilloscope);
+        client.RowReceived += _ => Interlocked.Increment(ref rows);
+        client.AudioReceived += _ => Interlocked.Increment(ref audioRows);
+        client.OscilloscopeReceived += _ => Interlocked.Increment(ref traces);
+        TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.StatusReceived += _ => ready.TrySetResult();
+        client.Start();
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        for (uint i = 1; i <= 100; i++)
+        {
+            link.Send(Frame(i));
+            await Task.Delay(10);
+        }
+
+        await WaitUntilAsync(() => Volatile.Read(ref rows) >= 200);
+        await Task.Delay(200);
+        Assert.Equal((200, audio ? 200 : 0, oscilloscope ? 200 : 0), (rows, audioRows, traces));
+        Assert.Equal(0, client.RowsSkipped);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?receiver=main&every=2&ack=1")]
+    public async Task AViewerThatDoesntAskGetsExactlyWhatItAlwaysDid(string query)
+    {
+        await using WebApplication server = await StartServerAsync(0);
+        SpectrumLink link = server.Services.GetRequiredService<SpectrumLink>();
+        using ClientWebSocket viewer = new();
+        await viewer.ConnectAsync(new Uri($"ws://{AddressOf(server)}/spectrum-data{query}"), CancellationToken.None);
+        byte[] message = new byte[4096];
+        _ = await viewer.ReceiveAsync(message, CancellationToken.None);
+        List<byte[]> expected = [];
+        for (uint i = 0; i < 10; i++)
+        {
+            SpectrumUpdate update = Frame(i);
+            link.Send(update);
+            await Task.Delay(10);
+            if (query.Length == 0)
+            {
+                expected.AddRange([update.Main!, update.Sub!]);
+            }
+            else if (i % 2 == 0)
+            {
+                expected.Add(update.Main!);
+            }
+        }
+
+        link.Send(new SpectrumUpdate(null, null, "{}"u8.ToArray()));
+        List<byte[]> got = [];
+        while (await viewer.ReceiveAsync(message, CancellationToken.None) is { MessageType: WebSocketMessageType.Binary } next)
+        {
+            got.Add(message[..next.Count]);
+        }
+
+        Assert.Equal(expected, got);
+        Assert.All(got, row => Assert.Equal((882, 1), (row.Length, row[0])));
+    }
+
     [Fact]
     public async Task TheClientConnectsAgainAfterTheServerRestarts()
     {
@@ -195,6 +349,7 @@ public sealed class SpectrumTests
 
     [Theory]
     [InlineData("?ack=1", SpectrumFlow.Window)]
+    [InlineData("?ack=1&audio=1&oscilloscope=1", 3 * SpectrumFlow.Window)]
     [InlineData("", 80)]
     public async Task AViewerThatAcknowledgesNothingGetsOneWindow(string query, int expected)
     {
@@ -206,7 +361,7 @@ public sealed class SpectrumTests
         _ = await viewer.ReceiveAsync(message, CancellationToken.None);
         for (uint i = 1; i <= 40; i++)
         {
-            link.Send(new SpectrumUpdate(Row(i).Encode(), Row(i, isSub: true).Encode(), null));
+            link.Send(Frame(i));
             await Task.Delay(5);
         }
 

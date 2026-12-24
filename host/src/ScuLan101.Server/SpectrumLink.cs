@@ -9,8 +9,15 @@ using YaesuAccScope;
 
 namespace ScuLan101.Server;
 
-/// <summary>Something for a viewer: one scope frame as two encoded rows, or a status text.</summary>
-internal sealed record SpectrumUpdate(byte[]? Main, byte[]? Sub, byte[]? Status);
+/// <summary>Something for a viewer: one scope frame as encoded rows, or a status text.</summary>
+internal sealed record SpectrumUpdate(byte[]? Main, byte[]? Sub, byte[]? Status)
+{
+    // Only for viewers that ask.
+    public byte[]? MainAudio { get; init; }
+    public byte[]? SubAudio { get; init; }
+    public byte[]? MainOscilloscope { get; init; }
+    public byte[]? SubOscilloscope { get; init; }
+}
 
 /// <summary>
 /// Reads the radio's scope frames from the Pico 2W's USB port and hands them to whoever is
@@ -154,8 +161,50 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
             return;
         }
 
-        Send(new SpectrumUpdate(Row(e.Frame.Main, false, sequence).Encode(),
-            e.Frame.HasSub ? Row(e.Frame.Sub, true, sequence).Encode() : null, null));
+        Send(Update(e.Frame, sequence));
+    }
+
+    internal static SpectrumUpdate Update(AccFrame frame, uint sequence)
+    {
+        return new SpectrumUpdate(Row(frame.Main, false, sequence).Encode(),
+            frame.HasSub ? Row(frame.Sub, true, sequence).Encode() : null, null)
+        {
+            MainAudio = Audio(frame.MainAudio, false, sequence),
+            SubAudio = frame.HasSub ? Audio(frame.SubAudio, true, sequence) : null,
+            MainOscilloscope = Oscilloscope(frame.MainAudio, false, sequence),
+            SubOscilloscope = frame.HasSub ? Oscilloscope(frame.SubAudio, true, sequence) : null,
+        };
+    }
+
+    private static byte[] Audio(AudioScope scope, bool isSub, uint sequence)
+    {
+        return new AudioSpectrumRow
+        {
+            IsSub = isSub,
+            Sequence = sequence,
+            Attenuator = scope.FftAttenuator,
+            StepHz = (int)AudioScope.HzPerPoint,
+            Levels = scope.Fft,
+        }.Encode();
+    }
+
+    private static byte[] Oscilloscope(AudioScope scope, bool isSub, uint sequence)
+    {
+        byte[] extremes = new byte[2 * AudioScope.OscColumns];
+        for (int column = 0; column < AudioScope.OscColumns; column++)
+        {
+            extremes[2 * column] = scope.OscMax(column);
+            extremes[(2 * column) + 1] = scope.OscMin(column);
+        }
+
+        return new OscilloscopeRow
+        {
+            IsSub = isSub,
+            Sequence = sequence,
+            Attenuator = scope.OscAttenuator,
+            TimeSetting = scope.OscTime,
+            Extremes = extremes,
+        }.Encode();
     }
 
     private void OnStatus(object? sender, AccStatusEventArgs e)
