@@ -1,73 +1,59 @@
-# SCU-LAN101 ACC Plug Wiring Notes
+# ACC cable wiring
 
-Session date: 2026-12-17
+The cable from the radio's ACC socket to the SCU-LAN101's case, as agreed on 2026-12-24. It replaces the earlier plan for a ready-made 13-wire cable, and that cable's wire colours. The cable has **not been made yet**: the first live capture used a breadboard.
 
-## Purpose
+## The parts
 
-Record of the 13-pin ACC plug wiring for the SCU-LAN101 project: the wire colour at each pin, the pin functions from the radio's ACC jack diagram, and the subset of pins planned for use.
+1. 13-pin DIN plug, into the radio's ACC socket
+2. 4-pair twisted-pair cable, a metre or two at most if practical
+3. 8-pin DIN plug, on the other end of the cable
+4. 8-pin DIN chassis socket, on the case, wired to the Pico 2W
 
-Status: the cable has **not yet been assembled**. Assembly is planned for after the boat trip. Check the wire colours against the physical cable before soldering.
+8-pin DIN connectors come in 262° and 270° layouts, which don't mate properly. **Check that the plug and the socket are the same kind.**
 
-## Full plug pinout (wire colours)
+## The wiring
 
-Colours as read from the cable, pin 1 being the thin brown wire.
+| 8-pin DIN | Wire | ACC pin | Signal | Pico 2W | In series, at the Pico |
+|---|---|---|---|---|---|
+| 1 | Blue | 5 | CLOCK | GP3 | 470 Ω |
+| 2 | Blue-white | 2 | GND | GND | None |
+| 3 | Orange | 4 | DATA2 | GP7 | 470 Ω |
+| 4 | Orange-white | 2 | GND | GND | None |
+| 5 | Green | 6 | CS | GP5 | 470 Ω |
+| 6 | Green-white | 2 | GND | GND | None |
+| 7 | Brown | 12 | CNT TX: heartbeat, out of the radio | GP21 | 470 Ω |
+| 8 | Brown-white | 11 | CNT RX: heartbeat, back into the radio | GP20 | 470 Ω |
 
-| Pin | Wire colour | ACC function (radio side) |
-|---|---|---|
-| 1 | Thin brown | Power ON |
-| 2 | Thick red | GND |
-| 3 | Thick blue | DATA1 |
-| 4 | Thick green | DATA2 |
-| 5 | Thin black | CLOCK |
-| 6 | Unpaired white | CS |
-| 7 | White paired with the thick blue | 3.3V |
-| 8 | White paired with the thick green | 13.8V |
-| 9 | Thin yellow | Reserve |
-| 10 | Unused (per the diagram) | Reserve |
-| 11 | Thin blue | CNT RX |
-| 12 | Thin orange | CNT TX |
-| 13 | Unused (per the diagram) | Reserve |
+- Each of the three fast signals is twisted with its own ground. All three grounds go to ACC pin 2. The heartbeat is slow, so its two wires share a pair.
+- Go by the pin numbers moulded into each connector. They don't run in order round a DIN connector, and the solder side is a mirror image of the front.
+- CNT TX and CNT RX are named from the radio's side. The table already allows for that.
+- **Don't link pins 11 and 12.** The Pico's firmware joins them ([pico-capture-design.md](pico-capture-design.md#heartbeat-link)).
 
-## Pins to be used
+## Pins left unconnected
 
-Pins currently planned for use, with ground on pin 2:
+**ACC pin 8 is the radio's 13.8 V. It must not touch anything.** It is next to pins 4, 7 and 12, and a short to a signal pin could damage the radio.
 
-| Pin | Wire colour | Function |
-|---|---|---|
-| 2 | Thick red | GND |
-| 4 | Thick green | DATA2 |
-| 5 | Thin black | CLOCK |
-| 6 | Unpaired white | CS |
-| 11 | Thin blue | CNT RX |
-| 12 | Thin orange | CNT TX |
+Pin 3 (DATA1) carries no data, so it is left out too. So are pins 1, 7, 9, 10 and 13.
 
-## Notes
+## All the ACC pins
 
-- **TX/RX direction:** CNT RX and CNT TX are labelled from the radio's side. The device's TX connects to the radio's CNT RX (pin 11), and the device's RX connects to the radio's CNT TX (pin 12).
-- **Pin 5 versus pin 6:** pin 5 is the thin black wire and the unpaired white wire is pin 6. These were briefly confused while the pinout was being recorded, so verify them against the cable.
-- **Pins 10 and 13** are shown as unused on the diagram. Pin 9 is marked Reserve on the radio diagram, though a thin yellow wire is present on the cable.
-- The pin functions come from the radio manual's ACC jack diagram (item 16, 13-pin jack for connecting an external device).
+From the ACC jack diagram in the radio's manual.
 
-## Pin layout reference (ACC jack diagram)
+| Pin | Function | Pin | Function |
+|---|---|---|---|
+| 1 | Power ON | 8 | **13.8 V** |
+| 2 | GND | 9 | Reserve |
+| 3 | DATA1 | 10 | Reserve |
+| 4 | DATA2 | 11 | CNT RX |
+| 5 | CLOCK | 12 | CNT TX |
+| 6 | CS | 13 | Reserve |
+| 7 | 3.3 V | | |
 
-1. Power ON
-2. GND
-3. DATA1
-4. DATA2
-5. CLOCK
-6. CS
-7. 3.3V
-8. 13.8V
-9. Reserve
-10. Reserve
-11. CNT RX
-12. CNT TX
-13. Reserve
+## Before plugging it in
 
-## Pre-assembly checklist
-
-- [ ] Confirm pin 1 (thin brown) on the plug
-- [ ] Confirm pin 5 (thin black) and pin 6 (unpaired white)
-- [ ] Confirm pins 11 and 12 (thin blue, thin orange)
-- [ ] Confirm TX/RX crossover at the device end
-- [ ] Continuity-test each wire before connecting to the radio
+- [ ] The 8-pin plug and socket are the same layout
+- [ ] With a meter, each wire goes from its ACC pin to its DIN pin, and to nothing else
+- [ ] ACC pin 8 is open to every other pin
+- [ ] ACC pins 11 and 12 are open to each other
+- [ ] From each signal pin of the chassis socket to its GPIO reads about 470 Ω
+- [ ] The radio's power supply is off. Plug and unplug the cable only like that

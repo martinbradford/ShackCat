@@ -15,7 +15,7 @@ FTdx101D ──USB (CAT + audio)────────────────
 | Network server | `host` | Raspberry Pi 4B, Linux ARM64 | C# / .NET 10 |
 | Protocol and hardware notes | `docs` | | Markdown |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, and [CLAUDE.md](CLAUDE.md) for the standing rules used when working with Claude.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, [docs/lessons-learned.md](docs/lessons-learned.md) for what we have found out, and [CLAUDE.md](CLAUDE.md) for the standing rules used when working with Claude.
 
 ## Repository layout
 

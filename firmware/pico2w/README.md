@@ -40,6 +40,4 @@ The LED is steady with no frames, and changes once a second while they arrive.
 
 The design is in [docs/pico-capture-design.md](../../docs/pico-capture-design.md). The packet format, commands and status text are ported from Colin MM5AGM's [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) (GPL-3.0).
 
-## Open questions
-
-- Whether the FTdx101D's levels and frame layout match Colin's FTdx101MP.
+Confirmed on our FTdx101D on 2026-12-24. The wiring is in [docs/SCU-LAN101-ACC-Pinout.md](../../docs/SCU-LAN101-ACC-Pinout.md).

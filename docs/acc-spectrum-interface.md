@@ -1,6 +1,6 @@
 # ACC spectrum interface
 
-Status: porting from prior work.
+Status: working on our FTdx101D since 2026-12-24, on a breadboard. The cable is described in [SCU-LAN101-ACC-Pinout.md](SCU-LAN101-ACC-Pinout.md).
 
 ## Sources
 
@@ -11,11 +11,16 @@ Status: porting from prior work.
   - Hardware and wiring: `docs/setup-guide.md`.
   - `YaesuAccScope` .NET library (NuGet) for reading the board from a PC, with `ScopeRefiner` trace smoothing.
 
-## Key facts (from the above, to be confirmed on our FTdx101D)
+## Key facts (from the above)
 
-- Tested on the FTdx101MP and FTDX10; the FTdx101D is expected to behave like the MP but is unconfirmed.
-- ACC lines are 3.3 V logic on the FTdx101MP, so the Pico 2W should connect without level shifting (check on the 101D).
+- Tested by Colin on the FTdx101MP and FTDX10. **The FTdx101D behaves like the MP**: see below.
+- ACC lines are 3.3 V logic, so the Pico 2W connects without level shifting.
 - Frames carry Main and Sub spectrum, both VFOs, span, placement and the audio scope, at the radio's full 25 frames per second.
+
+## Confirmed on our FTdx101D (2026-12-24)
+
+- Martin checked the ACC signals with an oscilloscope. All of them matched Colin's documentation.
+- The Pico 2W then captured the radio live: 25 rows a second from Main and from Sub, frequencies that match CAT, and a picture that matches the radio's own scope. The frame layout is therefore the MP's.
 
 ## Licensing
 
@@ -37,5 +42,4 @@ The detailed design is in [pico-capture-design.md](pico-capture-design.md).
 
 ## Open questions
 
-- FTdx101D confirmation (Colin would like to hear results).
-- Pico to Pi 4B link and framing.
+- Colin would like to hear that the FTdx101D works. Not reported to him yet, as far as this repository records.

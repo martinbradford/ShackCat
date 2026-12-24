@@ -1,6 +1,6 @@
 # Pico 2W capture design
 
-How the Pico 2W captures the FTdx101's scope frames from the ACC socket and hands them to the Pi 4B. This is a port of Colin MM5AGM's ESP32-S3 firmware ([Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), `firmware/src/main.cpp`), with the ESP32's SPI slave replaced by a PIO state machine. Signal facts below come from his `docs/scope-traces.md` and `docs/protocol.md` (measured on an FTdx101MP); they are to be confirmed on our FTdx101D, which is expected to match because the SCU-LAN10 works identically on both.
+How the Pico 2W captures the FTdx101's scope frames from the ACC socket and hands them to the Pi 4B. This is a port of Colin MM5AGM's ESP32-S3 firmware ([Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), `firmware/src/main.cpp`), with the ESP32's SPI slave replaced by a PIO state machine. Signal facts below come from his `docs/scope-traces.md` and `docs/protocol.md` (measured on an FTdx101MP); our FTdx101D matches them (2026-12-24, [acc-spectrum-interface.md](acc-spectrum-interface.md#confirmed-on-our-ftdx101d-2026-12-24)).
 
 ## Boards
 
@@ -52,24 +52,26 @@ His trace write-up reads the bytes "on the rising clock edges", which gives the 
 
 ## Wiring
 
+The cable and its connectors are in [SCU-LAN101-ACC-Pinout.md](SCU-LAN101-ACC-Pinout.md). At the Pico:
+
 | ACC pin | Signal | Pico 2W GPIO | Notes |
 |---|---|---|---|
 | 2 | GND | GND | No resistor |
 | 6 | CS | GP5 | 470 Ω series |
 | 5 | CLOCK | GP3 | 470 Ω series |
 | 4 | DATA2 | GP7 | 470 Ω series |
-| 3 | DATA1 | (GP9) | **Optional, best left out.** Colin found no data on it, and nothing here needs it. Insulate the wire. GP9 can stay unconnected |
+| 3 | DATA1 | None | Left out: Colin found no data on it, and nothing here needs it. GP9 is kept for it but stays unconnected |
 | 11 | CNT RX, into the radio | GP20 | 470 Ω series. The only pin the Pico drives |
 | 12 | CNT TX, out of the radio | GP21 | 470 Ω series |
 
 **No link wire between pins 11 and 12**: the firmware makes the link (below). A wire as well would have the radio and the Pico both driving the line.
 
-**ACC pin 8 is the radio's 13.8 V**, through only a 3.15 A fuse inside the radio, and it sits next to pins 4, 7 and 12. Touching a signal pin it could damage the radio's logic before the fuse blows. Pins 9 and 10 are PTT and SEND on the schematic. From Colin's [fuse-risk.md](https://github.com/mm5agm/Yaesu_ACC_Spectrum/blob/main/docs/fuse-risk.md): insulate pins 1, 7, 8, 9, 10 and 13 one by one, check pin 8 is open to every other pin with a meter before plugging in, and plug and unplug only with the radio's power supply off.
+**ACC pin 8 is the radio's 13.8 V**, through only a 3.15 A fuse inside the radio, and it sits next to pins 4, 7 and 12. Touching a signal pin it could damage the radio's logic before the fuse blows. Pins 9 and 10 are PTT and SEND on the schematic. From Colin's [fuse-risk.md](https://github.com/mm5agm/Yaesu_ACC_Spectrum/blob/main/docs/fuse-risk.md): leave pins 1, 3, 7, 8, 9, 10 and 13 unconnected, and insulate any that have a wire, check pin 8 is open to every other pin with a meter before plugging in, and plug and unplug only with the radio's power supply off.
 
 - Odd GPIOs are PWM "B" channels, which can count rising edges in hardware (see Diagnostics). PIO reads any GPIO, so the same pins serve both.
 - Avoid GP23, GP24, GP25 and GP29: the Pico 2W's CYW43 Wi-Fi chip uses them.
 - 470 Ω series resistors, as Colin uses, limit current through the input clamp diodes during the ringing overshoot. Keep the RP2350's default input Schmitt triggers on to ride through the ringing.
-- No level shifting if the 101D measures at 3.3 V like the MP. Martin will check levels and timings on the 101D before connecting the Pico; if any line exceeds ~3.6 V, add level shifting first.
+- No level shifting: the 101D matched the MP when Martin checked it with an oscilloscope on 2026-12-24.
 
 ## Capture: PIO + DMA
 
@@ -185,12 +187,11 @@ Packet = 8-byte header + payload:
 
 1. **Self-test with a synthetic source.** The `scu_lan101_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. It also sends the heartbeat on GP21 and checks each bit on GP20. It puts 100,000 pulses a second on DATA1 to check the edge counting; the other three counters read 0, because the simulated radio has their pins.
 2. **Library check.** On the Pi, read the Pico with `YaesuAccScope` (`AccSerialReader` on `/dev/ttyACM0`) and confirm frames decode: Main row, VFO, span.
-3. **Radio levels.** Martin checks CS, CLOCK, DATA2 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock.
-4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; confirm falling-edge sampling.
+3. **Radio levels.** Martin checks CS, CLOCK, DATA2 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock. *Done 2026-12-24: all as Colin documents.*
+4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; confirm falling-edge sampling. *Done 2026-12-24 for frame rate, frequencies and picture.*
 5. **Soak.** 12 hours on the radio with the Pi reading: no gaps, no cut-short frames.
 
 ## Open questions
 
-- Whether the 101D's frame layout matches the MP's byte for byte.
 - What the radio sends while transmitting (unknown in Colin's notes).
 - PID allocation for release.
