@@ -32,4 +32,22 @@ Both are under the MIT licence:
 
 ## YaesuAccScope and Yaesu_ACC_Spectrum
 
-By Colin MM5AGM: see [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
+Both by Colin Campbell MM5AGM, from https://github.com/mm5agm/Yaesu_ACC_Spectrum. What each licence means for this project is in [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
+
+**YaesuAccScope 0.4.1** reads and decodes the spectrum data in `ScuLan101.Server`. It is the unmodified NuGet package, used as a separate file, `YaesuAccScope.dll`, which can be replaced with another version.
+
+```
+Copyright (C) 2026 Colin Campbell MM5AGM
+Licence: LGPL-3.0-only
+```
+
+The licence is in [COPYING.LESSER](third_party/YaesuAccScope/COPYING.LESSER) and [COPYING](third_party/YaesuAccScope/COPYING). Building the server puts them, this file and our own licence in its `licences` folder. Keep that folder with any copy of the server you give to someone.
+
+**Yaesu_ACC_Spectrum** is his ESP32-S3 firmware. Our Pico firmware's packet format, commands, status text and edge counts are ported from its `firmware/src/main.cpp`, in `main.c` and `edges.c` under `firmware/pico2w/src`.
+
+```
+Copyright (C) 2026 Colin Campbell MM5AGM
+Licence: GPL-3.0
+```
+
+Those two files are therefore under version 3 of the GPL only, and so is the built firmware. The licence is in [LICENSE](LICENSE).

@@ -1,5 +1,8 @@
 // Copyright (c) 2026, Martin Bradford
 // SPDX-License-Identifier: BSD-3-Clause (see LICENSE in this folder)
+//
+// With thanks to Colin Campbell MM5AGM, who worked out the scope data on the radio's ACC socket:
+// https://github.com/mm5agm/Yaesu_ACC_Spectrum. None of his code is in this library.
 
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;

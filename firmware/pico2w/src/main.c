@@ -1,11 +1,14 @@
 // SCU-LAN101 Pico firmware: a dumb pipe from the ACC socket's spectrum signals
 // to the Pi 4B over USB, plus edge counts for checking the wiring.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Colin Campbell MM5AGM
+// Copyright (C) 2026 Martin Bradford
+// SPDX-License-Identifier: GPL-3.0-only
 //
 // The packet format, commands and status text are ported from Colin MM5AGM's
 // Yaesu_ACC_Spectrum, firmware/src/main.cpp
 // (https://github.com/mm5agm/Yaesu_ACC_Spectrum, GPL-3.0), so that his
-// YaesuAccScope library reads this board unchanged.
+// YaesuAccScope library reads this board unchanged. Changed for the Pico in
+// December 2026.
 //
 // Packet = header + payload:
 //   'Y' 'A'  type  flags  length (uint16 LE)  sequence (uint16 LE)

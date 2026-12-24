@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
 using ScuLan101.Spectrum;
 
 namespace ScuLan101.Client;
@@ -10,6 +12,7 @@ namespace ScuLan101.Client;
 internal sealed class SpectrumForm : Form
 {
     private const int DrawMs = 40;
+    private const string ColinsProject = "https://github.com/mm5agm/Yaesu_ACC_Spectrum";
 
     // Enough for a couple of seconds, if this window can't draw for a while.
     private const int WaitingRows = 100;
@@ -25,9 +28,18 @@ internal sealed class SpectrumForm : Form
     private readonly TrackBar _floor = MakeSlider(0, SpectrumPicture.HighestFloor, "Floor");
     private readonly TrackBar _range = MakeSlider(SpectrumPicture.SmallestRange, SpectrumPicture.LargestRange, "Range");
     private readonly Label _state = new() { AutoSize = true, Margin = new Padding(3, 3, 3, 8) };
-    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
     private readonly SpectrumView _main = new("Main") { Dock = DockStyle.Fill };
     private readonly SpectrumView _sub = new("Sub") { Dock = DockStyle.Fill };
+    private readonly LinkLabel _credit = new()
+    {
+        Text = "Spectrum decoding by Colin MM5AGM",
+        LinkArea = new LinkArea(21, 12),
+        LinkColor = Color.FromArgb(142, 194, 255),
+        AutoSize = true,
+        Margin = new Padding(3, 6, 3, 0),
+    };
+
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = DrawMs };
     private readonly TrafficMeter _traffic = new();
 
@@ -68,10 +80,12 @@ internal sealed class SpectrumForm : Form
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.Controls.Add(controls, 0, 0);
         _layout.Controls.Add(_state, 0, 1);
         _layout.Controls.Add(_main, 0, 2);
         _layout.Controls.Add(_sub, 0, 3);
+        _layout.Controls.Add(_credit, 0, 4);
         Controls.Add(_layout);
         ShowSettings();
 
@@ -81,6 +95,7 @@ internal sealed class SpectrumForm : Form
         _automatic.CheckedChanged += (_, _) => ChangeAutomatic();
         _floor.ValueChanged += (_, _) => ChangeLevels();
         _range.ValueChanged += (_, _) => ChangeLevels();
+        _credit.LinkClicked += (_, _) => OpenColinsProject();
         _timer.Tick += (_, _) => TakeRows();
         Shown += (_, _) => Connect();
         FormClosed += (_, _) => Disconnect();
@@ -121,6 +136,18 @@ internal sealed class SpectrumForm : Form
     private static TrackBar MakeSlider(int least, int most, string name)
     {
         return new TrackBar { Minimum = least, Maximum = most, TickStyle = TickStyle.None, AutoSize = false, Width = 100, Height = 28, AccessibleName = name };
+    }
+
+    private static void OpenColinsProject()
+    {
+        try
+        {
+            using Process? browser = Process.Start(new ProcessStartInfo(ColinsProject) { UseShellExecute = true });
+        }
+        catch (Win32Exception)
+        {
+            // No web browser is set up.
+        }
     }
 
     private void ShowSettings()

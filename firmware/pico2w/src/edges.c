@@ -1,9 +1,12 @@
 // SCU-LAN101 Pico firmware: rising edges per second on each ACC input.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Colin Campbell MM5AGM
+// Copyright (C) 2026 Martin Bradford
+// SPDX-License-Identifier: GPL-3.0-only
 //
-// For checking the wiring, as Colin MM5AGM does in
-// Yaesu_ACC_Spectrum (firmware/src/main.cpp), with the Pico's PWM counters in
-// place of the ESP32's pulse counter. PIO still reads the pins alongside.
+// For checking the wiring, as Colin MM5AGM does in Yaesu_ACC_Spectrum
+// (firmware/src/main.cpp, https://github.com/mm5agm/Yaesu_ACC_Spectrum,
+// GPL-3.0). Changed in December 2026 to use the Pico's PWM counters in place of
+// the ESP32's pulse counter. PIO still reads the pins alongside.
 #include "edges.h"
 
 #include "acc_pins.h"

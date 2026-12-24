@@ -15,6 +15,9 @@
     <ProjectReference Include="..\ScuLan101.Spectrum\ScuLan101.Spectrum.csproj" />
     <!-- A git submodule: after cloning, run git submodule update with init -->
     <ProjectReference Include="..\..\..\third_party\tapo-csharp\TapoCSharp\TapoCSharp.csproj" />
+    <!-- YaesuAccScope's licence must go with every copy of the server -->
+    <None Include="..\..\..\LICENSE;..\..\..\THIRD-PARTY-NOTICES.md" LinkBase="licences" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\third_party\YaesuAccScope\COPYING*" LinkBase="licences\YaesuAccScope" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="ScuLan101.Server.Tests" />
   </ItemGroup>
 </Project>

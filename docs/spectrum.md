@@ -30,6 +30,8 @@ This is our own format, not the SCU-LAN10's, which is still to be documented ([s
 
 ### The C# library
 
+The library contains no code by Colin MM5AGM, but it exists only because he worked out the radio's scope data and shared it in [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum). Please credit him in programs that use it.
+
 `host/src/ScuLan101.Spectrum` is a library for .NET 8 or later. It uses no packages, no user interface and nothing that only Windows has. It is under the BSD 3-Clause licence, unlike the rest of this repository, so a program under another licence can include it. To keep it so, never put GPL code in it or make it refer to our other projects.
 
 | Class | What it does |
