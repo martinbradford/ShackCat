@@ -35,6 +35,7 @@ internal sealed class TransmitControl : BackgroundService
     private readonly ClientList _clients;
     private readonly ILogger<TransmitControl> _logger;
     private readonly TimeSpan _timeLimit;
+    private readonly TimeSpan _longTimeLimit;
     private readonly int _maximumWatts;
     private readonly Lock _lock = new();
 
@@ -42,6 +43,8 @@ internal sealed class TransmitControl : BackgroundService
     private volatile bool _enabled;
     private volatile bool _keyed;
     private IPAddress? _keyedFor;
+    private string _keyedRoute = "";
+    private volatile bool _longAllowed;
     private DateTimeOffset _keyedTime;
     private long _keyedHertz;
     private int _keyedWatts;
@@ -67,6 +70,7 @@ internal sealed class TransmitControl : BackgroundService
         _enabled = settings.TransmitEnabled;
         _maximumWatts = settings.TransmitMaximumWatts;
         _timeLimit = TimeSpan.FromSeconds(settings.TransmitMaximumSeconds);
+        _longTimeLimit = TimeSpan.FromSeconds(Math.Max(settings.TransmitLongSeconds, settings.TransmitMaximumSeconds));
     }
 
     /// <summary>The master lock. Every restart puts it back to the setting.</summary>
@@ -117,7 +121,10 @@ internal sealed class TransmitControl : BackgroundService
                 stoppedByHand = _stoppedByHand,
                 audioLive = AudioIsLive(_audioNeededToKey),
                 maximumWatts = _maximumWatts,
-                maximumSeconds = (int)_timeLimit.TotalSeconds,
+                maximumSeconds = (int)TimeLimit.TotalSeconds,
+                longAllowed = _longAllowed,
+                normalSeconds = (int)_timeLimit.TotalSeconds,
+                longSeconds = (int)_longTimeLimit.TotalSeconds,
                 lastEvent = _lastEvent,
             };
         }
@@ -155,7 +162,8 @@ internal sealed class TransmitControl : BackgroundService
         }
     }
 
-    public bool TryKey(Guid client, IPAddress? from)
+    /// <summary>Keys for a program. <paramref name="route"/> names how the request came, for the log.</summary>
+    public bool TryKey(Guid client, IPAddress? from, string route)
     {
         lock (_lock)
         {
@@ -169,7 +177,7 @@ internal sealed class TransmitControl : BackgroundService
             string? problem = WhyNotKey(client, from) ?? _cat.TryKey(_maximumWatts);
             if (problem is not null)
             {
-                Note(LogLevel.Warning, $"refused: {problem}");
+                Note(LogLevel.Warning, $"refused: {problem} ({from} via {route})");
                 RecordRefusal(from, problem);
                 return false;
             }
@@ -179,18 +187,25 @@ internal sealed class TransmitControl : BackgroundService
             _keyed = true;
             _owner = client;
             _keyedFor = from;
+            _keyedRoute = route;
             _keyedTime = DateTimeOffset.Now;
             _keyedHertz = _cat.Status.VfoA;
             _keyedWatts = 0;
             _keyedAt = _radioCheckedAt = Stopwatch.GetTimestamp();
             _releaseAt = 0;
-            Note(LogLevel.Information, $"transmitting for {from}, at most {_maximumWatts} W");
+            Note(LogLevel.Information,
+                $"transmitting for {from} via {route}, at most {_maximumWatts} W for {TimeLimit.TotalSeconds:F0} s");
             return true;
         }
     }
 
-    /// <summary>The normal end of a transmission: lets audio already received finish playing.</summary>
-    public void Release(Guid client)
+    /// <summary>
+    /// The normal end of a transmission: lets audio already received finish playing. Any
+    /// connection from the computer that keyed may release, not only the one that keyed: a
+    /// program whose link broke and came back sends its release on a new connection, and
+    /// ignoring it left the radio transmitting.
+    /// </summary>
+    public void Release(Guid client, IPAddress? from, string route)
     {
         lock (_lock)
         {
@@ -199,12 +214,23 @@ internal sealed class TransmitControl : BackgroundService
                 _mustRelease = Guid.Empty;
             }
 
-            if (_keyed && _owner == client && _releaseAt == 0)
+            if (!_keyed || _releaseAt != 0)
             {
-                TimeSpan tail = AudioWaiting?.Invoke() ?? TimeSpan.Zero;
-                tail = tail > _longestTail ? _longestTail : tail;
-                _releaseAt = Stopwatch.GetTimestamp() + (long)(tail.TotalSeconds * Stopwatch.Frequency) + 1;
+                return;
             }
+
+            if (_owner != client && !(from is not null && from.Equals(_keyedFor)))
+            {
+                Note(LogLevel.Warning, $"release from {from} via {route} ignored: {_keyedFor} keyed it");
+                return;
+            }
+
+            Note(LogLevel.Information, _owner == client
+                ? $"release from {from} via {route}"
+                : $"release from {from} via {route}, on another connection than the one that keyed ({_keyedRoute})");
+            TimeSpan tail = AudioWaiting?.Invoke() ?? TimeSpan.Zero;
+            tail = tail > _longestTail ? _longestTail : tail;
+            _releaseAt = Stopwatch.GetTimestamp() + (long)(tail.TotalSeconds * Stopwatch.Frequency) + 1;
         }
     }
 
@@ -234,6 +260,7 @@ internal sealed class TransmitControl : BackgroundService
     {
         lock (_lock)
         {
+            _longAllowed = false;
             if (_enabled)
             {
                 _enabled = false;
@@ -251,6 +278,24 @@ internal sealed class TransmitControl : BackgroundService
             {
                 _enabled = true;
                 Note(LogLevel.Information, $"unlocked by {by}");
+            }
+        }
+    }
+
+    /// <summary>The time limit now: the long one only while it is allowed, as for WSPR.</summary>
+    private TimeSpan TimeLimit => _longAllowed ? _longTimeLimit : _timeLimit;
+
+    /// <summary>Allows the long time limit, or goes back to the normal one. Locking or a restart goes back too.</summary>
+    public void AllowLong(bool allowed, string by)
+    {
+        lock (_lock)
+        {
+            if (_longAllowed != allowed)
+            {
+                _longAllowed = allowed;
+                Note(LogLevel.Information, allowed
+                    ? $"long transmissions, up to {_longTimeLimit.TotalSeconds:F0} s, allowed by {by}"
+                    : $"back to transmissions of up to {_timeLimit.TotalSeconds:F0} s, by {by}");
             }
         }
     }
@@ -326,6 +371,7 @@ internal sealed class TransmitControl : BackgroundService
     {
         lock (_lock)
         {
+            _longAllowed = false;
             if (_enabled)
             {
                 _enabled = false;
@@ -396,9 +442,9 @@ internal sealed class TransmitControl : BackgroundService
         {
             Finish($"finished after {Stopwatch.GetElapsedTime(_keyedAt, now).TotalSeconds:F1} s");
         }
-        else if (Stopwatch.GetElapsedTime(_keyedAt, now) > _timeLimit)
+        else if (Stopwatch.GetElapsedTime(_keyedAt, now) > TimeLimit)
         {
-            Stop($"time limit of {_timeLimit.TotalSeconds:F0} s reached");
+            Stop($"time limit of {TimeLimit.TotalSeconds:F0} s reached");
         }
         else if (!AudioIsLive(_audioLost))
         {

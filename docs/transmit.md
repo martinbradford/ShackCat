@@ -13,6 +13,8 @@ The client sends silence while the virtual cable is idle. On the laptop, the cli
 
 On release, audio already received plays out first (at most 0.7 s).
 
+A release (`TX0;` or `T 0`) counts from any CAT connection of the computer that keyed, not only the connection that keyed. A program whose link broke and came back sends its release on a new connection; on 2026-12-20, from the boat over 5G, ignoring it left the radio on air until it was forced off. A release from another computer is ignored and logged. Every key, release and refusal is logged with the computer and the route (`rigctl` or `raw CAT`).
+
 ## Safety rules
 
 Keying is refused unless:
@@ -25,9 +27,9 @@ Keying is refused unless:
 
 The Pi stops the transmission if:
 
-- it reaches the time limit (15 s by default)
+- it reaches the time limit: `SCULAN101_TX_MAX_SECONDS` (20 s by default), or `SCULAN101_TX_LONG_SECONDS` (180 s) while long transmissions are allowed on the dashboard, for WSPR
 - the audio stops for 1 s, or its connection closes
-- the program that keyed the radio disconnects
+- the program that keyed the radio disconnects. A connection that dies without closing, as on a mobile link, counts after about 10 s: the Pi probes quiet CAT connections (TCP keepalive) and gives up on data that goes unanswered for 10 s (`TCP_USER_TIMEOUT`)
 - the radio stops answering, or its power, mode or transmit state changes (checked twice a second)
 - someone presses **Stop transmitting** in the client or on the dashboard, locks transmit, or takes away that computer's permission
 - the server stops

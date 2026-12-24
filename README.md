@@ -77,7 +77,8 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_DATA_FOLDER` | `~/.local/share/sculan101` | Where the server keeps the dashboard's password |
 | `SCULAN101_TX_ENABLE` | (locked) | `1` starts with transmit unlocked. Anything else starts locked. The dashboard can change it while the server runs. Read [docs/transmit.md](docs/transmit.md) first |
 | `SCULAN101_TX_MAX_WATTS` | `5` | Highest power setting allowed while transmitting, 5 to 100. The radio's setting is lowered to this before keying |
-| `SCULAN101_TX_MAX_SECONDS` | `15` | Longest single transmission, 1 to 300. WSPR needs about 115 |
+| `SCULAN101_TX_MAX_SECONDS` | `20` | Longest single transmission, 1 to 300. FT8 needs about 13 |
+| `SCULAN101_TX_LONG_SECONDS` | `180` | Longest single transmission while **Allow long transmissions** is on in the dashboard, 1 to 300. WSPR needs about 115 |
 | `SCULAN101_TX_AUDIO_DEVICE` | same as `SCULAN101_AUDIO_DEVICE` | ALSA device that transmit audio is played into |
 | `SCULAN101_TAPO_USER` | (none) | Tapo account e-mail, for switching the radio's PSU. **TP-Link Tapo smart sockets only.** Keep all four Tapo settings in `~/.config/sculan101/tapo.env` (mode 600), not in the repository. See [docs/psu-power-control.md](docs/psu-power-control.md) |
 | `SCULAN101_TAPO_PASSWORD` | (none) | Tapo account password |

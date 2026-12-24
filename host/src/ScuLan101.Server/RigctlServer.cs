@@ -11,6 +11,7 @@ namespace ScuLan101.Server;
 /// </summary>
 internal sealed class RigctlServer : BackgroundService
 {
+    private const string Route = "rigctl";
     private const string Ok = "RPRT 0\n";
     private const string InvalidParameter = "RPRT -1\n";
     private const string NotImplemented = "RPRT -4\n";
@@ -83,6 +84,7 @@ internal sealed class RigctlServer : BackgroundService
         try
         {
             client.NoDelay = true;
+            KeepAlive.Watch(client.Client);
             using NetworkStream stream = client.GetStream();
             using StreamReader reader = new(stream, Encoding.ASCII);
             while (await reader.ReadLineAsync(stop) is string line)
@@ -196,10 +198,10 @@ internal sealed class RigctlServer : BackgroundService
         switch (argument)
         {
             case "0":
-                _transmit.Release(client);
+                _transmit.Release(client, remote, Route);
                 return Ok;
             case "1" or "2" or "3":
-                return _transmit.TryKey(client, remote) ? Ok : Rejected;
+                return _transmit.TryKey(client, remote, Route) ? Ok : Rejected;
             default:
                 return InvalidParameter;
         }

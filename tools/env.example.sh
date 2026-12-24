@@ -17,7 +17,9 @@ export SCULAN101_PICO_PORT=/dev/serial/by-id/usb-Raspberry_Pi_Pico_<serial numbe
 # Transmit starts locked unless this is exactly 1. See docs/transmit.md first.
 # export SCULAN101_TX_ENABLE=1
 # export SCULAN101_TX_MAX_WATTS=5
-# export SCULAN101_TX_MAX_SECONDS=15
+# export SCULAN101_TX_MAX_SECONDS=20
+# While long transmissions are allowed from the dashboard, for WSPR:
+# export SCULAN101_TX_LONG_SECONDS=180
 # export SCULAN101_TX_AUDIO_DEVICE=hw:1,0
 # PSU power control, TP-Link Tapo smart sockets only. Don't put these here: the password belongs in
 # ~/.config/sculan101/tapo.env (mode 600), which the service reads. See docs/psu-power-control.md.

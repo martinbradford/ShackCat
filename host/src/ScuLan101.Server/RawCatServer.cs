@@ -14,6 +14,7 @@ namespace ScuLan101.Server;
 /// </summary>
 internal sealed class RawCatServer : BackgroundService
 {
+    private const string Route = "raw CAT";
     private readonly int _listenPort;
     private readonly CatLink _cat;
     private readonly TransmitControl _transmit;
@@ -82,6 +83,7 @@ internal sealed class RawCatServer : BackgroundService
         try
         {
             client.NoDelay = true;
+            KeepAlive.Watch(client.Client);
             using NetworkStream stream = client.GetStream();
             Task writing = session.WriteAsync(stream);
             await ReadCommandsAsync(stream, session);
@@ -170,9 +172,9 @@ internal sealed class RawCatServer : BackgroundService
                 _transmit.WaitForTail();
                 return _transmit.TryWhileIdle(() => _cat.Exchange(command, false, session.Send));
             case CatAction.Key:
-                return _transmit.TryKey(session.Id, session.Address);
+                return _transmit.TryKey(session.Id, session.Address, Route);
             case CatAction.Unkey:
-                _transmit.Release(session.Id);
+                _transmit.Release(session.Id, session.Address, Route);
                 return true;
             case CatAction.ReadTransmit:
                 RadioStatus status = _cat.Status;

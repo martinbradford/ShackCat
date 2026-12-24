@@ -33,6 +33,20 @@ Transmit starts locked unless `SCULAN101_TX_ENABLE=1` is in `tools/env.local.sh`
 
 Cutting the Pi's power in the middle of a transmission leaves only the radio's own time-out timer to stop it.
 
+## Keeping the log
+
+Raspberry Pi OS keeps the system journal, and the server's log with it, **in memory only**, so every reboot loses it. That is how the record of the lost releases on 2026-12-20 went, at the reboot on 2026-12-22. Keep it on disk while testing, and switch back when you like:
+
+| To | Run |
+|---|---|
+| Keep the log on disk (memory card or SSD), at most 50 MB | `sudo tools/log-storage.sh disk` |
+| Back to memory only | `sudo tools/log-storage.sh memory` |
+| See which is in use | `tools/log-storage.sh` |
+
+Neither restarts the server. On disk, the journal goes out every 5 minutes (`SyncIntervalSec=5m`), and at once for critical messages. The kernel writes everything else within about 30 seconds anyway, so a transmission or fault is on disk well before you could look for it. Only a power cut in that half minute loses it.
+
+**Writes:** the whole journal grew by about 65 kB an hour on 2026-12-24 (12 kB of text, mostly the server's audio reports), which comes to 1.5 MB a day. With the card's own overhead, assume up to 10 times that, so under about 20 MB a day. That is a small part of what the system writes anyway. With 50 MB the log holds roughly a month. Nothing depends on the card: on an SSD the same setting keeps it there.
+
 ## A spare memory card
 
 To copy the running Pi onto another card, put that card in a USB reader on the Pi, with no other USB disk connected. Everything on it is erased.

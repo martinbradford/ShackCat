@@ -8,6 +8,7 @@ Open `http://<the Pi's address>:8080` in a browser on the LAN or over the VPN. I
 | See who is connected, and recent transmissions | Make a computer receive only, or disconnect it |
 | Listen in the browser | Restart the server |
 | Stop a transmission, or lock transmit | Shut down the Pi |
+| Go back to the normal time limit | Allow long transmissions, for WSPR |
 | Switch the radio off or on (not while it transmits) | Force the radio off, even while it transmits |
 | See the state of the PSU's smart socket | Switch the PSU off or on (TP-Link Tapo smart sockets only, [if configured](psu-power-control.md)) |
 
@@ -27,6 +28,7 @@ Open `http://<the Pi's address>:8080` in a browser on the LAN or over the VPN. I
 ## How it behaves
 
 - **Transmit lock.** Unlocking lasts until someone locks it or the server restarts. After a restart the lock follows `SCULAN101_TX_ENABLE`.
+- **Long transmissions.** Each transmission is stopped after `SCULAN101_TX_MAX_SECONDS` (20 s). **Allow 180 s (WSPR)** raises that to `SCULAN101_TX_LONG_SECONDS` until someone presses **Back to 20 s**, locks transmit, or the server restarts. Keep it off otherwise: a release that goes missing keeps the radio on air for the whole limit.
 - **Receive only.** The computer keeps its receive audio and can still tune the radio, but can't transmit.
 - **Disconnect.** The computer is kept out until **Let back in** is pressed, because the Windows client and WSJT-X reconnect by themselves. It can still see the dashboard.
 - Both go by the computer's address and are forgotten when the server restarts.

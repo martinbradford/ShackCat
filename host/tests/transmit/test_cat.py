@@ -154,7 +154,9 @@ t = time.time()
 check('keys', cat.ask('TX1;') == '' and cat.ask('TX;') == 'TX1;', last_event())
 check('at the power limit', edges(t) and edges(t)[0][1] == 'TX 1 power 005', edges(t))
 check('another program sees it', other.ask('TX;') == 'TX1;' and other.ask('FA;') == 'FA014074000;')
-check('another program cannot key or unkey it', other.ask('TX1;') == '?;' and other.ask('TX0;') == '' and (time.sleep(.9) or transmitting()))
+check('another program cannot key it', other.ask('TX1;') == '?;' and (time.sleep(.3) or transmitting()))
+check('but can release it, from the same computer', other.ask('TX0;') == '' and (time.sleep(.9) or not transmitting()))
+check('keys again', cat.ask('TX1;') == '' and (time.sleep(.3) or transmitting()), last_event())
 changes = ['FA007074000', 'MD02', 'AN02', 'BS05', 'ST1', 'FT2', 'SV', 'PC050', 'PS0', 'EX0304010100']
 answers = []
 got = commands_after(lambda: answers.extend(cat.ask(c + ';') for c in changes))
@@ -192,7 +194,7 @@ check('program disconnects: stops', stopped_within(t, .3), edges(t))
 cat = RawCat()
 
 x = re.findall(r'TX.;', watcher.hear(.3))
-check('reports transmitting too', x == ['TX1;', 'TX0;'] * 3, x)
+check('reports transmitting too', x == ['TX1;', 'TX0;'] * 4, x)  # with the release by another program
 
 # The radio loses a command now and then
 control('lossy')
@@ -253,5 +255,5 @@ try:
 except ConnectionError:
     ended = True
 check('hangs up on a web request', ended and 'FA007000000' not in got, got)
-check('the radio was never keyed except as expected', sum('TX 1' in what for _, what in radio_log()) == 5, radio_log())
+check('the radio was never keyed except as expected', sum('TX 1' in what for _, what in radio_log()) == 6, radio_log())
 finish()

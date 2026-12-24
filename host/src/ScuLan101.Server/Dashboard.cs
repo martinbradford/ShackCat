@@ -4,7 +4,8 @@ using System.Reflection;
 namespace ScuLan101.Server;
 
 /// <summary>
-/// The web dashboard. Anyone on the network may look, stop a transmission or lock transmit.
+/// The web dashboard. Anyone on the network may look, stop a transmission, lock transmit or
+/// go back to the normal time limit.
 /// Everything else needs a signed-in administrator.
 /// </summary>
 internal static class Dashboard
@@ -39,6 +40,11 @@ internal static class Dashboard
             transmit.Lock(clients.NameOf(context.Connection.RemoteIpAddress));
             return Results.Ok();
         });
+        open.MapPost("/transmit/short", (HttpContext context, TransmitControl transmit, ClientList clients) =>
+        {
+            transmit.AllowLong(false, clients.NameOf(context.Connection.RemoteIpAddress));
+            return Results.Ok();
+        });
         open.MapPost("/sign-in", (HttpContext context, SignInRequest request, Accounts accounts) =>
         {
             string? token = accounts.SignIn(Accounts.Administrator, request.Password ?? "", Address(context), out string? problem);
@@ -63,6 +69,11 @@ internal static class Dashboard
         administrator.MapPost("/transmit/unlock", (HttpContext context, TransmitControl transmit, ClientList clients) =>
         {
             transmit.Unlock(clients.NameOf(context.Connection.RemoteIpAddress));
+            return Results.Ok();
+        });
+        administrator.MapPost("/transmit/long", (HttpContext context, TransmitControl transmit, ClientList clients) =>
+        {
+            transmit.AllowLong(true, clients.NameOf(context.Connection.RemoteIpAddress));
             return Results.Ok();
         });
         administrator.MapPost("/password", (HttpContext context, PasswordRequest request, Accounts accounts) =>

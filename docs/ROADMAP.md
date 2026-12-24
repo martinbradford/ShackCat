@@ -8,6 +8,7 @@ Primary objective: reliability (no packet drops or audio dropouts, controlled la
 
 - **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum from the Pico 2W on a breadboard.
 - **Built, waiting to go on the Pi:** the limit that stops the spectrum from holding up audio on a slow link, and a count of lost rows that leaves out those from before the server started.
+- **Built, waiting for a dummy-load test:** the fix for transmit releases lost over a mobile link (2026-12-20): releases from any connection of the computer that keyed, dead connections noticed in about 10 s, a 20 s time limit with 180 s only when allowed for WSPR, and a CAT bridge in the client that keeps its COM port through a break.
 - **Next for the hardware:** make the [ACC cable](SCU-LAN101-ACC-Pinout.md), then a 12-hour run.
 - **Next for the software:** the spectrum in 101Cats, with our library.
 - **Not started:** the original Yaesu protocol, for which the SCU-LAN10's traffic has to be captured first.
@@ -45,6 +46,7 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [ ] Interop testing with 101Cats (original mode)
 - [ ] Latency and dropout measurements against the SCU-LAN10 baseline
 - [ ] Long soak tests; every drop located to radio, Pi or network from the logs
+- [ ] Transmit releases over a broken link: fix built and tested on the simulated radio; dummy-load test with Martin to come ([transmit.md](transmit.md))
 - [ ] Documentation for building and installing
 
 ## Phase 4: Pico 2W spectrum capture (port of mm5agm's ESP32 firmware)

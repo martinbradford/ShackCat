@@ -62,6 +62,7 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
     <div class="row">
       <button class="red" id="stop">Stop transmitting</button>
       <button id="lock"></button>
+      <button id="long"></button>
     </div>
   </section>
   <section class="wide" aria-labelledby="h-computers">
@@ -240,6 +241,8 @@ function showStatus(s) {
     + `Limits: ${t.maximumWatts} W, ${t.maximumSeconds} s each time. Last event: ${t.lastEvent.split(';')[0]}.`;
   $('lock').textContent = t.enabled ? 'Lock transmit' : 'Unlock transmit…';
   $('lock').dataset.unlock = t.enabled ? '' : 'yes';
+  $('long').textContent = t.longAllowed ? `Back to ${t.normalSeconds} s` : `Allow ${t.longSeconds} s (WSPR)…`;
+  $('long').dataset.allow = t.longAllowed ? '' : 'yes';
 
   const sp = s.spectrum;
   $('spectrum').textContent = sp.framesPerSecond ? `Receiving, ${sp.framesPerSecond} rows a second` : sp.message[0].toUpperCase() + sp.message.slice(1) + '.';
@@ -391,6 +394,12 @@ $('psuOn').onclick = async () => {
   if (!await ask('Switch the PSU on?', radioToo ? 'This switches on the mains to the radio\'s power supply, then the radio a few seconds later. It doesn\'t unlock transmit.' : 'This switches on the mains to the radio\'s power supply. The radio stays off until switched on.', 'PSU on')) return;
   const r = await adminCall('/api/psu/on', { radioToo }, 45000);
   if (r && !r.ok) await tell('That didn\'t work', sentence(r.text));
+};
+$('long').onclick = async () => {
+  if ($('long').dataset.allow) {
+    if (await ask('Allow long transmissions?', 'Each transmission may then last as long as WSPR needs, until you go back, lock transmit or the server restarts. A release that goes missing keeps the radio on air that long.', 'Allow'))
+      admin('/api/transmit/long');
+  } else { const r = await send('/api/transmit/short'); if (!r.ok) tell('Not changed', r.text); }
 };
 $('lock').onclick = async () => {
   if ($('lock').dataset.unlock) {

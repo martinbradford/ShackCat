@@ -25,6 +25,9 @@ internal sealed class ServerSettings
     public int TransmitMaximumWatts { get; init; }
     public int TransmitMaximumSeconds { get; init; }
 
+    /// <summary>The time limit while long transmissions are allowed from the dashboard, as for WSPR.</summary>
+    public int TransmitLongSeconds { get; init; }
+
     /// <summary>The Tapo account, the strip's address and the name of the PSU's socket. All four, or no PSU control.</summary>
     public string? TapoUser { get; init; }
     public string? TapoPassword { get; init; }
@@ -50,7 +53,8 @@ internal sealed class ServerSettings
             TransmitEnabled = ReadString("SCULAN101_TX_ENABLE") == "1",
             TransmitAudioDevice = ReadString("SCULAN101_TX_AUDIO_DEVICE") ?? ReadString("SCULAN101_AUDIO_DEVICE"),
             TransmitMaximumWatts = Math.Clamp(ReadInt("SCULAN101_TX_MAX_WATTS", 5), 5, 100),
-            TransmitMaximumSeconds = Math.Clamp(ReadInt("SCULAN101_TX_MAX_SECONDS", 15), 1, 300),
+            TransmitMaximumSeconds = Math.Clamp(ReadInt("SCULAN101_TX_MAX_SECONDS", 20), 1, 300),
+            TransmitLongSeconds = Math.Clamp(ReadInt("SCULAN101_TX_LONG_SECONDS", 180), 1, 300),
             TapoUser = ReadString("SCULAN101_TAPO_USER"),
             TapoPassword = ReadString("SCULAN101_TAPO_PASSWORD"),
             TapoHost = ReadString("SCULAN101_TAPO_HOST"),
