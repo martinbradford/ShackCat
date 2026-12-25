@@ -27,7 +27,11 @@ internal static class Program
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        using MainForm form = new(new ClientProfiles(ClientProfiles.DefaultPath));
-        Application.Run(form);
+        using (MainForm form = new(new ClientProfiles(ClientProfiles.DefaultPath)))
+        {
+            Application.Run(form);
+        }
+
+        UserVariables.FinishAnnouncing();
     }
 }

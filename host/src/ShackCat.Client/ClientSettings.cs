@@ -181,28 +181,33 @@ internal sealed class ClientSettings
 
     public void Save()
     {
-        SaveOne(ServerName, Server);
-        SaveOne(OutputName, OutputDevice);
-        SaveOne(TransmitInputName, TransmitInput);
-        SaveOne(CatComPortName, CatComPort);
-        SaveOne(RawCatPortName, RawCatPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(ChannelName, Channel.ToString().ToLowerInvariant());
-        SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
-        SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
-        SaveOne(ReceiveFormatName, ReceiveFormat == AudioFormat.Narrow ? "narrow" : "full");
-        SaveOne(TransmitFormatName, TransmitFormat == AudioFormat.Narrow ? "narrow" : "full");
-        SaveOne(SkipSilenceName, SkipSilence ? "1" : "0");
-        SaveOne(SilenceName, AcceptedSilenceMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(SmallestName, SmallestMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(RepeatName, RepeatMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(SpectrumReceiversName, SpectrumReceivers.ToString().ToLowerInvariant());
-        SaveOne(SpectrumEveryName, SpectrumEvery.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(SpectrumAutomaticName, SpectrumAutomatic ? "1" : "0");
-        SaveOne(SpectrumFloorName, SpectrumFloor.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(SpectrumRangeName, SpectrumRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        SaveOne(SpectrumSmoothName, SpectrumSmooth ? "1" : "0");
-        SaveOne(SpectrumAudioName, SpectrumAudio ? "1" : "0");
+        bool changed = false;
+        changed |= SaveOne(ServerName, Server);
+        changed |= SaveOne(OutputName, OutputDevice);
+        changed |= SaveOne(TransmitInputName, TransmitInput);
+        changed |= SaveOne(CatComPortName, CatComPort);
+        changed |= SaveOne(RawCatPortName, RawCatPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(ChannelName, Channel.ToString().ToLowerInvariant());
+        changed |= SaveOne(AutomaticName, AutomaticBuffer ? "1" : "0");
+        changed |= SaveOne(LinkName, Link == AudioLink.Udp ? "udp" : "tcp");
+        changed |= SaveOne(ReceiveFormatName, ReceiveFormat == AudioFormat.Narrow ? "narrow" : "full");
+        changed |= SaveOne(TransmitFormatName, TransmitFormat == AudioFormat.Narrow ? "narrow" : "full");
+        changed |= SaveOne(SkipSilenceName, SkipSilence ? "1" : "0");
+        changed |= SaveOne(SilenceName, AcceptedSilenceMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(SmallestName, SmallestMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(RepeatName, RepeatMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(BufferName, BufferMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(SpectrumReceiversName, SpectrumReceivers.ToString().ToLowerInvariant());
+        changed |= SaveOne(SpectrumEveryName, SpectrumEvery.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(SpectrumAutomaticName, SpectrumAutomatic ? "1" : "0");
+        changed |= SaveOne(SpectrumFloorName, SpectrumFloor.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(SpectrumRangeName, SpectrumRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        changed |= SaveOne(SpectrumSmoothName, SpectrumSmooth ? "1" : "0");
+        changed |= SaveOne(SpectrumAudioName, SpectrumAudio ? "1" : "0");
+        if (changed)
+        {
+            UserVariables.Announce();
+        }
     }
 
     private static int LoadNumber(string name, int usual)
@@ -217,13 +222,16 @@ internal sealed class ClientSettings
             : AudioFormat.Full;
     }
 
-    private static void SaveOne(string name, string value)
+    /// <summary>Returns false if there was nothing to change.</summary>
+    private static bool SaveOne(string name, string value)
     {
-        // Writing a user variable notifies every open program, so only do it for a change.
-        if (Environment.GetEnvironmentVariable(name) != value)
+        // Windows leaves out an empty variable when it starts a program.
+        if ((Environment.GetEnvironmentVariable(name) ?? "") == value)
         {
-            Environment.SetEnvironmentVariable(name, value);
-            Environment.SetEnvironmentVariable(name, value, EnvironmentVariableTarget.User);
+            return false;
         }
+
+        UserVariables.Set(name, value);
+        return true;
     }
 }

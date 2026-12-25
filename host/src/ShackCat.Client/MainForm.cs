@@ -180,10 +180,11 @@ internal sealed class MainForm : Form
         _timer.Tick += async (_, _) => await RefreshDisplayAsync();
         FormClosing += (_, _) =>
         {
-            _spectrum?.Close();
-            SaveBuffer();
+            // First what the radio depends on, then what only this PC does.
             StopAudio("Stopped");
             _stopBridge?.Cancel();
+            _spectrum?.Close();
+            SaveBuffer();
         };
     }
 
@@ -784,8 +785,8 @@ internal sealed class MainForm : Form
     {
         if (_player is not null)
         {
-            SaveBuffer();
             StopAudio("Stopped");
+            SaveBuffer();
             return;
         }
 
