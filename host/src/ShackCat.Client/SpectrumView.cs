@@ -10,6 +10,11 @@ namespace ShackCat.Client;
 internal sealed class SpectrumView : Control
 {
     private const float TraceShare = 0.45f;
+    private const int WmMouseActivate = 0x21;
+    private const int WmMouseWheel = 0x20A;
+    private const int ShiftHeld = 0x4;
+    private const int ControlHeld = 0x8;
+    private const int WheelNotch = 120;
 
     private static readonly Color _soft = Color.FromArgb(163, 176, 186);
     private static readonly Color _card = Color.FromArgb(28, 34, 39);
@@ -26,6 +31,8 @@ internal sealed class SpectrumView : Control
     private readonly SolidBrush _back = new(_traceBack);
     private Bitmap? _waterfall;
     private int? _pointer;
+    private bool _onlyActivates;
+    private int _turned;
 
     public SpectrumView(string name, bool isAudio = false)
     {
@@ -39,7 +46,14 @@ internal sealed class SpectrumView : Control
         DoubleBuffered = true;
         ResizeRedraw = true;
         TabStop = false;
+        Cursor = isAudio ? Cursors.Default : Cursors.Cross;
     }
+
+    /// <summary>The user clicked at this frequency, in hertz.</summary>
+    public event Action<long>? TuneAsked;
+
+    /// <summary>The user turned the mouse wheel to go up or down by this many hertz.</summary>
+    public event Action<long>? StepAsked;
 
     public SpectrumPicture Picture { get; private set; }
 
@@ -69,10 +83,51 @@ internal sealed class SpectrumView : Control
         base.OnMouseLeave(e);
     }
 
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        // The click that brings the window to the front shouldn't also lose the frequency.
+        bool onlyActivates = _onlyActivates;
+        _onlyActivates = false;
+        if (!_isAudio && !onlyActivates && e.Button == MouseButtons.Left && e.Y >= HeadingHeight && Picture.Latest is SpectrumRow { HasTuning: true } row)
+        {
+            TuneAsked?.Invoke(FrequencyAt(row, e.X));
+        }
+
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseEnter(EventArgs e)
+    {
+        // Windows can be set to send the wheel to the control in focus, not the one under the pointer.
+        if (!_isAudio && Form.ActiveForm == FindForm())
+        {
+            Focus();
+        }
+
+        base.OnMouseEnter(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmMouseActivate)
+        {
+            _onlyActivates = Form.ActiveForm != FindForm();
+        }
+        else if (m.Msg == WmMouseWheel && !_isAudio)
+        {
+            // The message says which keys are held even when another program has the keyboard.
+            int value = (int)(m.WParam.ToInt64() & 0xFFFFFFFF);
+            TurnWheel((short)(value >> 16), value & 0xFFFF);
+            return;
+        }
+
+        base.WndProc(ref m);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics graphics = e.Graphics;
-        int line = Font.Height + 6;
+        int line = HeadingHeight;
         Rectangle heading = new(8, 0, Width - 16, line);
         if (Picture.Latest is not SpectrumRow row)
         {
@@ -113,6 +168,27 @@ internal sealed class SpectrumView : Control
         base.Dispose(disposing);
     }
 
+    private int HeadingHeight => Font.Height + 6;
+
+    private void TurnWheel(int turned, int held)
+    {
+        // Fine wheels and touchpads send parts of a notch.
+        _turned = Math.Sign(turned) == -Math.Sign(_turned) ? turned : _turned + turned;
+        int notches = _turned / WheelNotch;
+        _turned %= WheelNotch;
+        if (notches != 0)
+        {
+            int step = (held & ControlHeld) != 0 ? 10_000 : (held & ShiftHeld) != 0 ? 1_000 : 100;
+            StepAsked?.Invoke(notches * step);
+        }
+    }
+
+    /// <summary>The frequency at a column, to the nearest hertz. Not rounded further: a click means exactly where it lands.</summary>
+    private long FrequencyAt(SpectrumRow row, int x)
+    {
+        return (long)Math.Round(row.FrequencyOf(Math.Clamp((double)x / Width, 0, 1) * (row.Levels.Length - 1)));
+    }
+
     private static string Megahertz(double hertz)
     {
         return (hertz / 1e6).ToString("F6", CultureInfo.CurrentCulture) + " MHz";
@@ -148,8 +224,7 @@ internal sealed class SpectrumView : Control
         Write(graphics, $"{_name}   {Megahertz(row.VfoHz)}   Span {span}, {placement}", heading, ForeColor, TextFormatFlags.Left);
         if (_pointer is int pointer)
         {
-            int last = row.Levels.Length - 1;
-            Write(graphics, Megahertz(row.FrequencyOf(Math.Clamp((double)pointer / Width, 0, 1) * last)), heading, _soft, TextFormatFlags.Right);
+            Write(graphics, Megahertz(FrequencyAt(row, pointer)), heading, _soft, TextFormatFlags.Right);
         }
     }
 

@@ -6,8 +6,8 @@ using ShackCat.Spectrum;
 namespace ShackCat.Client;
 
 /// <summary>
-/// The radio's live spectrum, in a window of its own. It has its own connection to the Pi and
-/// doesn't control the radio. Its choices are kept with the other settings.
+/// The radio's live spectrum, in a window of its own. It has its own connection to the Pi, and
+/// another to tune the radio with the mouse. Its choices are kept with the other settings.
 /// </summary>
 internal sealed class SpectrumForm : Form
 {
@@ -49,6 +49,8 @@ internal sealed class SpectrumForm : Form
     private ClientSettings _settings;
     private string _server;
     private Feed? _feed;
+    private RadioTuner? _tuner;
+    private int _tunerPort;
     private long _bytesCounted;
     private bool _showing;
 
@@ -109,6 +111,25 @@ internal sealed class SpectrumForm : Form
         _floor.ValueChanged += (_, _) => ChangeLevels();
         _range.ValueChanged += (_, _) => ChangeLevels();
         _credit.LinkClicked += (_, _) => OpenColinsProject();
+        foreach (SpectrumView view in (SpectrumView[])[_main, _sub])
+        {
+            bool sub = view == _sub;
+            view.TuneAsked += hertz =>
+            {
+                if (IsLive)
+                {
+                    _tuner?.Tune(sub, hertz);
+                }
+            };
+            view.StepAsked += change =>
+            {
+                if (IsLive && view.Picture.Latest is SpectrumRow { HasTuning: true } row)
+                {
+                    _tuner?.Step(sub, change, row.VfoHz);
+                }
+            };
+        }
+
         _timer.Tick += (_, _) => TakeRows();
         Shown += (_, _) => Connect();
         FormClosed += (_, _) => Disconnect();
@@ -118,7 +139,7 @@ internal sealed class SpectrumForm : Form
     public void Use(ClientSettings settings, string server)
     {
         bool reconnect = server != _server || settings.SpectrumReceivers != ChosenReceivers || settings.SpectrumEvery != ChosenEvery
-            || settings.SpectrumAudio != _audio.Checked;
+            || settings.SpectrumAudio != _audio.Checked || settings.RawCatPort != _tunerPort;
         _settings = settings;
         _server = server;
         ShowSettings();
@@ -139,6 +160,9 @@ internal sealed class SpectrumForm : Form
     }
 
     private SpectrumReceivers ChosenReceivers => (SpectrumReceivers)_receiver.SelectedIndex;
+
+    /// <summary>False when the picture is an old one, which says nothing about where the radio is now.</summary>
+    private bool IsLive => _feed is Feed feed && feed.Client.IsConnected && feed.Status is SpectrumStatus { FramesPerSecond: > 0 };
 
     private int ChosenEvery => _rates[_rate.SelectedIndex];
 
@@ -270,6 +294,8 @@ internal sealed class SpectrumForm : Form
         _subAudio.Clear();
         _bytesCounted = 0;
         _feed = new Feed(_server, ChosenReceivers, ChosenEvery, _audio.Checked);
+        _tunerPort = _settings.RawCatPort;
+        _tuner = new RadioTuner(new Uri($"http://{_server}/").Host, _tunerPort);
         _timer.Start();
     }
 
@@ -281,6 +307,13 @@ internal sealed class SpectrumForm : Form
         if (feed is not null)
         {
             _ = feed.Client.DisposeAsync().AsTask();
+        }
+
+        RadioTuner? tuner = _tuner;
+        _tuner = null;
+        if (tuner is not null)
+        {
+            _ = tuner.DisposeAsync().AsTask();
         }
     }
 
@@ -319,6 +352,11 @@ internal sealed class SpectrumForm : Form
             : status.FramesPerSecond == 0 ? $"No spectrum: {status.Message}"
             : $"Receiving, {_traffic.MegabitsPerSecond:F2} Mbit/s. "
                 + $"Rows lost: {status.PacketsMissed} between the Pico and the Pi, {feed.Client.RowsSkipped} left out for a slow network";
+        if (_tuner?.Problem is string problem)
+        {
+            text = $"Not tuned: {problem}. {text}";
+        }
+
         if (_state.Text != text)
         {
             _state.Text = text;

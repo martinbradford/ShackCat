@@ -16,6 +16,22 @@ The Windows client has the same picture in a window of its own: press **Spectrum
 
 Tick **Audio** to add each receiver's audio spectrum and its waterfall, from 0 to 4 kHz. It starts off, because it takes about a quarter more of the network. The radio works it out before the volume control but after the receive filter, so it shows the filter's shape and the signals inside it. It looks best with the radio's AGC on. Its colours follow the strongest signals, and **Floor** and **Range** don't change them.
 
+### Tuning with the mouse
+
+In the Windows client's **Spectrum** window, on the receiver under the pointer, Main or Sub:
+
+| Mouse | Tunes |
+|---|---|
+| Click in the trace or the waterfall | To exactly that frequency, with no rounding |
+| Wheel | 100 Hz a notch, up or down from the present frequency |
+| Shift and wheel | 1 kHz a notch |
+| Ctrl and wheel | 10 kHz a notch |
+
+- A click that only brings the window to the front doesn't tune. The next one does. The wheel works even when another program is in front.
+- Nothing is tuned while the radio transmits, nor made up for afterwards. The window says why a frequency wasn't set.
+- The red line and the frequencies always come from the radio, so they follow WSJT-X, 101Cats or the radio's own dial.
+- The client sends one frequency at a time and waits for the radio to confirm it (`RadioTuner.cs`). With a fast wheel it leaves out those in between, so it can't fill the radio's CAT port. It uses the Pi's raw CAT port, `SHACKCAT_RAW_CAT_PORT` ([cat.md](cat.md)).
+
 The server reads the port in `SHACKCAT_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
 
 When nothing arrives, the page and the dashboard say why:
@@ -197,6 +213,6 @@ Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). The aud
 
 ## Testing without a radio
 
-`dotnet test host/tests/ShackCat.Server.Tests` tests the library, and its connection to the server's feed, on Windows or the Pi.
+`dotnet test host/tests/ShackCat.Server.Tests` tests the library, its connection to the server's feed, and tuning with the mouse against a stand-in for the CAT port, on Windows or the Pi.
 
 `host/tests/spectrum/run.sh` tests all this on the Pi with a simulated Pico and a separate server. `host/tests/spectrum/fakepico.py` can also play one of Colin's recordings.
