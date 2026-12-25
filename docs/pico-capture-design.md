@@ -52,7 +52,7 @@ His trace write-up reads the bytes "on the rising clock edges", which gives the 
 
 ## Wiring
 
-The cable and its connectors are in [SCU-LAN101-ACC-Pinout.md](SCU-LAN101-ACC-Pinout.md). At the Pico:
+The cable and its connectors are in [ShackCat-ACC-Pinout.md](ShackCat-ACC-Pinout.md). At the Pico:
 
 | ACC pin | Signal | Pico 2W GPIO | Notes |
 |---|---|---|---|
@@ -166,7 +166,7 @@ Packet = 8-byte header + payload:
 - Status text every 5 s and on `i`, starting `ACC pipe: version x.y.z, SPI mode n, frames …, bytes …, cut short …, not sent …, DATA1 n, up n s, edges/s CS n CLOCK n DATA2 n DATA1 n`, the same fields as Colin's version 2 so his parsers keep working. (Wi-Fi fields from his version 3 are omitted: the Pico 2W's radio is unused for now.)
 - A command counts only with 0.1 s of silence either side. When Linux opens a serial port it echoes what it receives until the program turns echo off, so the Pico's own frames come back to it; without this rule the `2`s and `3`s in them restarted it (found on 2026-12-16).
 - Commands, one byte each: `2` / `3` select the sampling edge (saved in flash, then restart, mirroring Colin's SPI mode command); `i` sends status; others ignored.
-- USB IDs: don't reuse Espressif's 303A:1001. Use Raspberry Pi's VID (2E8A) with the Pico SDK's default CDC PID for development, and apply for a free PID from Raspberry Pi or pid.codes before release. Check whether `YaesuAccScope` finds the board by VID/PID; if so, on the Pi we pass the port explicitly (`SCULAN101_PICO_PORT`, e.g. `/dev/ttyACM0`) or add a udev symlink.
+- USB IDs: don't reuse Espressif's 303A:1001. Use Raspberry Pi's VID (2E8A) with the Pico SDK's default CDC PID for development, and apply for a free PID from Raspberry Pi or pid.codes before release. Check whether `YaesuAccScope` finds the board by VID/PID; if so, on the Pi we pass the port explicitly (`SHACKCAT_PICO_PORT`, e.g. `/dev/ttyACM0`) or add a udev symlink.
 
 ## Diagnostics
 
@@ -185,7 +185,7 @@ Packet = 8-byte header + payload:
 
 ## Bench test plan
 
-1. **Self-test with a synthetic source.** The `scu_lan101_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. It also sends the heartbeat on GP21 and checks each bit on GP20. It puts 100,000 pulses a second on DATA1 to check the edge counting; the other three counters read 0, because the simulated radio has their pins.
+1. **Self-test with a synthetic source.** The `shackcat_selftest` firmware adds a second PIO state machine that plays the radio: CS, CLOCK and DATA2 at 1.97 MHz, 8-clock bursts, 9 µs per byte, 25 Hz, with DATA2 changing as CLOCK rises. It drives the same pins the capture reads, so no jumpers are needed, and **it must never run on a Pico wired to the radio**. Every frame is numbered and different, and `tools/check_pico_capture.py --self-test` compares each byte. Run for an hour: zero gaps in the sequence, zero mismatches. It also sends the heartbeat on GP21 and checks each bit on GP20. It puts 100,000 pulses a second on DATA1 to check the edge counting; the other three counters read 0, because the simulated radio has their pins.
 2. **Library check.** On the Pi, read the Pico with `YaesuAccScope` (`AccSerialReader` on `/dev/ttyACM0`) and confirm frames decode: Main row, VFO, span.
 3. **Radio levels.** Martin checks CS, CLOCK, DATA2 and the heartbeat on the 101D with a scope before connecting: levels at 3.3 V, 25 Hz CS, ~1.97 MHz clock. *Done 2026-12-24: all as Colin documents.*
 4. **Live radio.** Connect the Pico; confirm edge counts, then compare decoded VFO and span to the radio's display; confirm falling-edge sampling. *Done 2026-12-24 for frame rate, frequencies and picture.*

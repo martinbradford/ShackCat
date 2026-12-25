@@ -9,7 +9,7 @@ Primary objective: reliability (no packet drops or audio dropouts, controlled la
 - **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum from the Pico 2W on a breadboard.
 - **On the Pi since 16:17:** the limit that stops the spectrum from holding up audio on a slow link, and a count of lost rows that leaves out those from before the server started.
 - **Built, waiting for a dummy-load test:** the fix for transmit releases lost over a mobile link (2026-12-20): releases from any connection of the computer that keyed, dead connections noticed in about 10 s, a 20 s time limit with 180 s only when allowed for WSPR, and a CAT bridge in the client that keeps its COM port through a break.
-- **Next for the hardware:** make the [ACC cable](SCU-LAN101-ACC-Pinout.md), then a 12-hour run.
+- **Next for the hardware:** make the [ACC cable](ShackCat-ACC-Pinout.md), then a 12-hour run.
 - **Next for the software:** the spectrum in 101Cats, with our library.
 - **Not started:** the original Yaesu protocol, for which the SCU-LAN10's traffic has to be captured first.
 
@@ -57,7 +57,7 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Confirm the ACC frame format and 3.3 V levels on our FTdx101D (2026-12-24)
 - [x] Martin: check levels and timings on the FTdx101D with a scope (2026-12-24)
 - [x] ACC wiring to the Pico 2W on a breadboard
-- [ ] Make the ACC cable, and fit its socket to the case: [SCU-LAN101-ACC-Pinout.md](SCU-LAN101-ACC-Pinout.md)
+- [ ] Make the ACC cable, and fit its socket to the case: [ShackCat-ACC-Pinout.md](ShackCat-ACC-Pinout.md)
 - [x] Pico 2W connected to the Pi 4B and flashed; the Pi builds the firmware too
 - [x] PIO + DMA capture with CS-rise frame end and triple buffering
 - [x] USB CDC output: packets, status text, `2`/`3`/`i` commands
@@ -71,7 +71,7 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [ ] 12-hour soak on the radio, which also checks the falling-edge sampling over time
 - [x] Don't count the rows from before the server opened the Pico's port as lost (about 625 at each cold start)
 - [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
-- [x] Spectrum library for C# programs (`ScuLan101.Spectrum`), and a spectrum window in the Windows client
+- [x] Spectrum library for C# programs (`ShackCat.Spectrum`), and a spectrum window in the Windows client
 - [x] Audio spectrum and oscilloscope in the feed and the library, sent only on request, and the audio spectrum in the Windows client ([spectrum.md](spectrum.md)). Tested with recordings and a simulated Pico
 - [ ] Check the audio spectrum on the radio
 - [ ] Oscilloscope display in the Windows client, if wanted

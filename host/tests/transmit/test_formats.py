@@ -57,7 +57,7 @@ for udp in (False, True):
 # A client that says which blocks are silent, instead of sending them
 for udp in (False, True):
     name = 'UDP' if udp else 'TCP'
-    audio = Audio(udp=udp, small=True, modern='sculan101-silence')
+    audio = Audio(udp=udp, small=True, modern='shackcat-silence')
     audio.silent = True
     time.sleep(.6)
     check(name + ' silent: keys', rig.key(), last_event())

@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: a dumb pipe from the ACC socket's spectrum signals
+// ShackCat Pico firmware: a dumb pipe from the ACC socket's spectrum signals
 // to the Pi 4B over USB, plus edge counts for checking the wiring.
 // Copyright (C) 2026 Colin Campbell MM5AGM
 // Copyright (C) 2026 Martin Bradford

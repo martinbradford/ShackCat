@@ -20,7 +20,7 @@ for way in ('restart', 'script'):
         check('restart releases it', not transmitting(), edges(t))
     else:
         run = subprocess.run(['bash', TOOLS + '/release-transmit.sh'], capture_output=True, text=True, timeout=10,
-                             env=dict(os.environ, SCULAN101_CAT_PORT=open(FOLDER + '/port').read()))
+                             env=dict(os.environ, SHACKCAT_CAT_PORT=open(FOLDER + '/port').read()))
         time.sleep(.2)
         check('script releases it', bool(edges(t)), (edges(t), run.returncode, run.stdout, run.stderr))
 finish()

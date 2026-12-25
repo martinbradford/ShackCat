@@ -17,18 +17,18 @@ Open `http://<the Pi's address>:8080` in a browser on the LAN or over the VPN. I
 1. **Set the password.** Press **Set the password**. It asks for a code from the server's log, so that nobody else on the network can set it first:
 
    ```
-   journalctl _SYSTEMD_USER_UNIT=sculan101.service | grep "setting one"
+   journalctl _SYSTEMD_USER_UNIT=shackcat.service | grep "setting one"
    ```
 
    Use the last code shown: each restart makes a new one until a password is set.
 2. **Allow shutting down the Pi.** Run `sudo tools/allow-shutdown.sh` on the Pi once. The server notices within 30 seconds.
 
-**Forgotten password:** delete `~/.local/share/sculan101/users.json` on the Pi, restart the server, and set it again with a new code.
+**Forgotten password:** delete `~/.local/share/shackcat/users.json` on the Pi, restart the server, and set it again with a new code.
 
 ## How it behaves
 
-- **Transmit lock.** Unlocking lasts until someone locks it or the server restarts. After a restart the lock follows `SCULAN101_TX_ENABLE`.
-- **Long transmissions.** Each transmission is stopped after `SCULAN101_TX_MAX_SECONDS` (20 s). **Allow 180 s (WSPR)** raises that to `SCULAN101_TX_LONG_SECONDS` until someone presses **Back to 20 s**, locks transmit, or the server restarts. Keep it off otherwise: a release that goes missing keeps the radio on air for the whole limit.
+- **Transmit lock.** Unlocking lasts until someone locks it or the server restarts. After a restart the lock follows `SHACKCAT_TX_ENABLE`.
+- **Long transmissions.** Each transmission is stopped after `SHACKCAT_TX_MAX_SECONDS` (20 s). **Allow 180 s (WSPR)** raises that to `SHACKCAT_TX_LONG_SECONDS` until someone presses **Back to 20 s**, locks transmit, or the server restarts. Keep it off otherwise: a release that goes missing keeps the radio on air for the whole limit.
 - **Receive only.** The computer keeps its receive audio and can still tune the radio, but can't transmit.
 - **Disconnect.** The computer is kept out until **Let back in** is pressed, because the Windows client and WSJT-X reconnect by themselves. It can still see the dashboard.
 - Both go by the computer's address and are forgotten when the server restarts.

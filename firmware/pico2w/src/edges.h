@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: rising edges per second on each ACC input.
+// ShackCat Pico firmware: rising edges per second on each ACC input.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <stdint.h>

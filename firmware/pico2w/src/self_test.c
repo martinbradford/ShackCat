@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: simulated radio, for testing without one.
+// ShackCat Pico firmware: simulated radio, for testing without one.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A second state machine drives CS, CLOCK and DATA2 with the radio's timing,

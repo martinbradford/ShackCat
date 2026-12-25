@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: frame capture from the ACC socket (PIO and DMA).
+// ShackCat Pico firmware: frame capture from the ACC socket (PIO and DMA).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <stdbool.h>

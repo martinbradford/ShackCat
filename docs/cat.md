@@ -19,7 +19,7 @@ Status: frequency, mode, transmit and power control confirmed on the FTdx101D. R
 
 ## Raw Yaesu CAT over the network
 
-`RawCatServer` gives each program what looks like the radio's own CAT port, at TCP port `SCULAN101_RAW_CAT_PORT` (default 4534). It carries the radio's whole command set except for the commands below, and each answer goes only to the program that asked. Hamlib's simpler protocol stays as an option, on port 4532.
+`RawCatServer` gives each program what looks like the radio's own CAT port, at TCP port `SHACKCAT_RAW_CAT_PORT` (default 4534). It carries the radio's whole command set except for the commands below, and each answer goes only to the program that asked. Hamlib's simpler protocol stays as an option, on port 4532.
 
 There are two ways to use it:
 
@@ -69,7 +69,7 @@ Since April 2026, Windows 11 (24H2 and later) is [withdrawing trust](https://sup
 
 ## Network CAT for WSJT-X
 
-`RigctlServer` speaks the part of Hamlib's rigctld protocol needed for VFO A frequency and mode, on `SCULAN101_RIGCTL_PORT` (default 4532). In WSJT-X choose the rig **Hamlib NET rigctl** and enter `<Pi address>:4532` as the network server.
+`RigctlServer` speaks the part of Hamlib's rigctld protocol needed for VFO A frequency and mode, on `SHACKCAT_RIGCTL_PORT` (default 4532). In WSJT-X choose the rig **Hamlib NET rigctl** and enter `<Pi address>:4532` as the network server.
 
 - Transmit requests go to `TransmitControl`, which refuses them unless transmit is unlocked and every check passes ([transmit.md](transmit.md)). Split is refused.
 - There is no login: anyone on the LAN can tune the radio. Don't expose the port to the internet.

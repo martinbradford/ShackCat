@@ -18,18 +18,18 @@ cmake -S . -B build-pico -DPICO_BOARD=pico   # Pico 1
 cmake --build build-pico
 ```
 
-Copy `build/scu_lan101_pico.uf2` to the Pico in BOOTSEL mode.
+Copy `build/shackcat_pico.uf2` to the Pico in BOOTSEL mode.
 
-On Linux the same commands work, with `cmake`, `arm-none-eabi-gcc` (with newlib and libstdc++) and the Pico SDK installed. `picotool load -f -v -x build/scu_lan101_pico.uf2` flashes a Pico that is already running this firmware, without the BOOTSEL button.
+On Linux the same commands work, with `cmake`, `arm-none-eabi-gcc` (with newlib and libstdc++) and the Pico SDK installed. `picotool load -f -v -x build/shackcat_pico.uf2` flashes a Pico that is already running this firmware, without the BOOTSEL button.
 
 ## The two firmwares
 
 | File | Use |
 |---|---|
-| `scu_lan101_pico.uf2` | The firmware: captures the radio's scope frames and sends them over USB |
-| `scu_lan101_selftest.uf2` | The same capture, fed by a simulated radio inside the Pico. **It drives the ACC pins (GP3, GP5, GP7, GP9, GP21): never run it on a Pico wired to the radio** |
+| `shackcat_pico.uf2` | The firmware: captures the radio's scope frames and sends them over USB |
+| `shackcat_selftest.uf2` | The same capture, fed by a simulated radio inside the Pico. **It drives the ACC pins (GP3, GP5, GP7, GP9, GP21): never run it on a Pico wired to the radio** |
 
-Check either from the Pi, from the repository root (the port is `SCULAN101_PICO_PORT`, or `/dev/ttyACM0`):
+Check either from the Pi, from the repository root (the port is `SHACKCAT_PICO_PORT`, or `/dev/ttyACM0`):
 
 ```
 python3 tools/check_pico_capture.py                   # frames, gaps, status text
@@ -40,4 +40,4 @@ The LED is steady with no frames, and changes once a second while they arrive.
 
 The design is in [docs/pico-capture-design.md](../../docs/pico-capture-design.md). The packet format, commands and status text are ported from Colin MM5AGM's [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) (GPL-3.0).
 
-Confirmed on our FTdx101D on 2026-12-24. The wiring is in [docs/SCU-LAN101-ACC-Pinout.md](../../docs/SCU-LAN101-ACC-Pinout.md).
+Confirmed on our FTdx101D on 2026-12-24. The wiring is in [docs/ShackCat-ACC-Pinout.md](../../docs/ShackCat-ACC-Pinout.md).

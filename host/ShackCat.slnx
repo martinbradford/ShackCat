@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShackCat.Client/ShackCat.Client.csproj" />
+    <Project Path="src/ShackCat.Protocol/ShackCat.Protocol.csproj" />
+    <Project Path="src/ShackCat.Server/ShackCat.Server.csproj" />
+    <Project Path="src/ShackCat.Spectrum/ShackCat.Spectrum.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShackCat.Server.Tests/ShackCat.Server.Tests.csproj" />
+  </Folder>
+</Solution>

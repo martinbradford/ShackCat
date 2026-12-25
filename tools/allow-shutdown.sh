@@ -4,9 +4,9 @@
 # To undo it, delete the file named below.
 set -euo pipefail
 [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] || { echo "Run it with sudo:  sudo $0" >&2; exit 1; }
-rules=/etc/polkit-1/rules.d/50-sculan101.rules
+rules=/etc/polkit-1/rules.d/50-shackcat.rules
 cat > "$rules" <<RULES
-// Lets the SCU-LAN101 dashboard shut down this computer.
+// Lets the ShackCat dashboard shut down this computer.
 polkit.addRule(function(action, subject) {
     if ((action.id == "org.freedesktop.login1.power-off" ||
          action.id == "org.freedesktop.login1.power-off-multiple-sessions") && subject.user == "$SUDO_USER") {
@@ -15,4 +15,5 @@ polkit.addRule(function(action, subject) {
 });
 RULES
 chmod 644 "$rules"
+rm -f /etc/polkit-1/rules.d/50-sculan101.rules  # the same rule under the project's old name
 echo "Done: the dashboard can shut down this Pi. (Wrote $rules)"

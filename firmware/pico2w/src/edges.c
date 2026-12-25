@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: rising edges per second on each ACC input.
+// ShackCat Pico firmware: rising edges per second on each ACC input.
 // Copyright (C) 2026 Colin Campbell MM5AGM
 // Copyright (C) 2026 Martin Bradford
 // SPDX-License-Identifier: GPL-3.0-only

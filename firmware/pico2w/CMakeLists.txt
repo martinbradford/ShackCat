@@ -13,23 +13,23 @@ if(NOT DEFINED PICO_BOARD)
     endif()
 endif()
 set(PICO_BOARD ${PICO_BOARD} CACHE STRING "Board type" FORCE)
-message(STATUS "SCU-LAN101 firmware board: ${PICO_BOARD}")
+message(STATUS "ShackCat firmware board: ${PICO_BOARD}")
 if(NOT DEFINED ENV{PICO_SDK_PATH})
     message(FATAL_ERROR "PICO_SDK_PATH is not set. Point it at your Pico SDK folder.")
 endif()
 file(TO_CMAKE_PATH "$ENV{PICO_SDK_PATH}" PICO_SDK_PATH)
 include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 
-project(scu_lan101_pico C CXX ASM)
+project(shackcat_pico C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
 pico_sdk_init()
 
-# scu_lan101_pico     - the firmware
-# scu_lan101_selftest - the same, capturing a simulated radio it makes itself. It
+# shackcat_pico     - the firmware
+# shackcat_selftest - the same, capturing a simulated radio it makes itself. It
 #                       DRIVES the ACC pins: never run it wired to the radio.
-foreach(target scu_lan101_pico scu_lan101_selftest)
+foreach(target shackcat_pico shackcat_selftest)
     add_executable(${target}
         src/main.c
         src/capture.c
@@ -68,6 +68,6 @@ foreach(target scu_lan101_pico scu_lan101_selftest)
     pico_add_extra_outputs(${target})
 endforeach()
 
-target_compile_definitions(scu_lan101_pico PRIVATE SELF_TEST=0)
-target_compile_definitions(scu_lan101_selftest PRIVATE SELF_TEST=1)
-target_sources(scu_lan101_selftest PRIVATE src/self_test.c)
+target_compile_definitions(shackcat_pico PRIVATE SELF_TEST=0)
+target_compile_definitions(shackcat_selftest PRIVATE SELF_TEST=1)
+target_sources(shackcat_selftest PRIVATE src/self_test.c)

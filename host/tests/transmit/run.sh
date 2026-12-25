@@ -10,7 +10,7 @@ TEST_SERVER="$TEST_FOLDER/server"
 export TEST_DOTNET TEST_FOLDER TEST_SERVER
 trap 'rm -rf "$TEST_FOLDER"' EXIT
 
-DOTNET_CLI_TELEMETRY_OPTOUT=1 "$TEST_DOTNET" publish "$here/../../src/ScuLan101.Server" -c Release -o "$TEST_SERVER" -v quiet -clp:ErrorsOnly
+DOTNET_CLI_TELEMETRY_OPTOUT=1 "$TEST_DOTNET" publish "$here/../../src/ShackCat.Server" -c Release -o "$TEST_SERVER" -v quiet -clp:ErrorsOnly
 gcc -shared -fPIC -o "$TEST_FOLDER/shim.so" "$here/shim.c"
 
 # The test server's audio goes to a file, timed by the Pi's headphone socket.

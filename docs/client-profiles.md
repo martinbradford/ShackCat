@@ -7,7 +7,7 @@ The Windows client has four profile buttons, beside the frequency. Each holds a 
 
 ## What a profile holds
 
-Everything in the window that can be set: Pi address, sound output and input, channel, audio link, repeat, both qualities, buffer size, Automatic, Minimum, Accept, "Only while there is sound" the CAT COM port, and the choices in the **Spectrum** window. It also holds the Pi's raw CAT port (`SCULAN101_RAW_CAT_PORT`), which has no box in the window.
+Everything in the window that can be set: Pi address, sound output and input, channel, audio link, repeat, both qualities, buffer size, Automatic, Minimum, Accept, "Only while there is sound" the CAT COM port, and the choices in the **Spectrum** window. It also holds the Pi's raw CAT port (`SHACKCAT_RAW_CAT_PORT`), which has no box in the window.
 
 **Send transmit audio** is not part of a profile. It is always chosen by hand.
 
@@ -25,6 +25,8 @@ If this computer doesn't have a profile's sound output or input, the present one
 
 ## Where they are kept
 
-In `%APPDATA%\SCU-LAN101\client-profiles.json`, so each Windows user on each computer has their own. A file that can't be read as JSON is renamed to end in `.bad`, and the profiles start empty.
+In `%APPDATA%\ShackCat\client-profiles.json`, so each Windows user on each computer has their own. A file that can't be read as JSON is renamed to end in `.bad`, and the profiles start empty.
+
+The first time it runs, the client copies the profiles and the other settings saved under the project's old name, SCU-LAN101, and leaves the old ones alone.
 
 `ClientProfiles` saves every public property of `ClientSettings`, so a new setting is included once it is added there and to `ReadSettings` and `ShowSettings` in `MainForm`. A profile saved before a setting existed leaves that setting as it is.

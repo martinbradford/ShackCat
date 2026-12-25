@@ -7,7 +7,7 @@
     <NoWarn>$(NoWarn);CA1848;CA2007;IDE0008</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/ScuLan101.Client/CatBridge.cs" />
+    <Compile Include="../../src/ShackCat.Client/CatBridge.cs" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
   </ItemGroup>
 </Project>

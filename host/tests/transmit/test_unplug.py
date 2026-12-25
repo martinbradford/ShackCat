@@ -21,7 +21,7 @@ def log_count(text):
 
 start_radio()
 point_link()
-start_server(SCULAN101_CAT_PORT=LINK)
+start_server(SHACKCAT_CAT_PORT=LINK)
 
 rig = Rig()
 audio = Audio()

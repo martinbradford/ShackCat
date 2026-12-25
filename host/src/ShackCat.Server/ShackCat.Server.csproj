@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Needed by the generated ALSA interop code -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>ShackCat.Server</RootNamespace>
+    <RuntimeIdentifiers>linux-arm64;win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Dashboard.html" LogicalName="Dashboard.html" />
+    <EmbeddedResource Include="Spectrum.html" LogicalName="Spectrum.html" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <PackageReference Include="YaesuAccScope" Version="0.4.1" />
+    <ProjectReference Include="..\ShackCat.Protocol\ShackCat.Protocol.csproj" />
+    <ProjectReference Include="..\ShackCat.Spectrum\ShackCat.Spectrum.csproj" />
+    <!-- A git submodule: after cloning, run git submodule update with init -->
+    <ProjectReference Include="..\..\..\third_party\tapo-csharp\TapoCSharp\TapoCSharp.csproj" />
+    <!-- YaesuAccScope's licence must go with every copy of the server -->
+    <None Include="..\..\..\LICENSE;..\..\..\THIRD-PARTY-NOTICES.md" LinkBase="licences" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\third_party\YaesuAccScope\COPYING*" LinkBase="licences\YaesuAccScope" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="ShackCat.Server.Tests" />
+  </ItemGroup>
+</Project>

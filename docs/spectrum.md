@@ -16,7 +16,7 @@ The Windows client has the same picture in a window of its own: press **Spectrum
 
 Tick **Audio** to add each receiver's audio spectrum and its waterfall, from 0 to 4 kHz. It starts off, because it takes about a quarter more of the network. The radio works it out before the volume control but after the receive filter, so it shows the filter's shape and the signals inside it. It looks best with the radio's AGC on. Its colours follow the strongest signals, and **Floor** and **Range** don't change them.
 
-The server reads the port in `SCULAN101_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
+The server reads the port in `SHACKCAT_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
 
 When nothing arrives, the page and the dashboard say why:
 
@@ -34,7 +34,7 @@ This is our own format, not the SCU-LAN10's, which is still to be documented ([s
 
 The library contains no code by Colin MM5AGM, but it exists only because he worked out the radio's scope data and shared it in [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum). Please credit him in programs that use it.
 
-`host/src/ScuLan101.Spectrum` is a library for .NET 8 or later. It uses no packages, no user interface and nothing that only Windows has. It is under the BSD 3-Clause licence, unlike the rest of this repository, so a program under another licence can include it. To keep it so, never put GPL code in it or make it refer to our other projects.
+`host/src/ShackCat.Spectrum` is a library for .NET 8 or later. It uses no packages, no user interface and nothing that only Windows has. It is under the BSD 3-Clause licence, unlike the rest of this repository, so a program under another licence can include it. To keep it so, never put GPL code in it or make it refer to our other projects.
 
 | Class | What it does |
 |---|---|
@@ -45,7 +45,7 @@ The library contains no code by Colin MM5AGM, but it exists only because he work
 | `OscilloscopeRow` | One receiver's oscilloscope trace: the highest and lowest sample in each of 200 columns, and the radio's settings |
 | `SpectrumFlow` | The limit on rows waiting on the network. Only the server needs it |
 
-Refer to the project, or build it and refer to `ScuLan101.Spectrum.dll`. `ScuLan101.Client` is an example with Windows Forms (`SpectrumForm.cs`, `SpectrumView.cs`).
+Refer to the project, or build it and refer to `ShackCat.Spectrum.dll`. `ShackCat.Client` is an example with Windows Forms (`SpectrumForm.cs`, `SpectrumView.cs`).
 
 This is a complete waterfall for Avalonia, tried with .NET 10 and Avalonia 12.1.6:
 
@@ -57,7 +57,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
-using ScuLan101.Spectrum;
+using ShackCat.Spectrum;
 
 /// <summary>Shows one receiver's waterfall while it is on the screen.</summary>
 public sealed class SpectrumWaterfall : Control
@@ -197,6 +197,6 @@ Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). The aud
 
 ## Testing without a radio
 
-`dotnet test host/tests/ScuLan101.Server.Tests` tests the library, and its connection to the server's feed, on Windows or the Pi.
+`dotnet test host/tests/ShackCat.Server.Tests` tests the library, and its connection to the server's feed, on Windows or the Pi.
 
 `host/tests/spectrum/run.sh` tests all this on the Pi with a simulated Pico and a separate server. `host/tests/spectrum/fakepico.py` can also play one of Colin's recordings.

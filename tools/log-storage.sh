@@ -7,10 +7,12 @@
 # kernel writes everything else within about 30 s anyway. See docs/pi-setup.md, "Keeping the log".
 # Neither choice touches the server, which keeps running.
 set -euo pipefail
-conf=/etc/systemd/journald.conf.d/90-sculan101.conf
+conf=/etc/systemd/journald.conf.d/90-shackcat.conf
+old=/etc/systemd/journald.conf.d/90-sculan101.conf  # the same, under the project's old name
 
 show() {
     if [ -f "$conf" ]; then echo "The log is kept on disk, at most 50 MB ($conf)."
+    elif [ -f "$old" ]; then echo "The log is kept on disk, at most 50 MB ($old)."
     else echo "The log is kept in memory only, and is lost at each reboot."; fi
     journalctl --disk-usage 2>/dev/null || true
 }
@@ -26,16 +28,17 @@ if [ "$1" = disk ]; then
     mkdir -p "$(dirname "$conf")" /var/log/journal
     # Sorts after Raspberry Pi OS's 40-rpi-volatile-storage.conf, so it wins.
     cat > "$conf" <<CONF
-# Written by SCU-LAN101 tools/log-storage.sh. Delete it, or run "sudo tools/log-storage.sh memory", to undo.
+# Written by ShackCat tools/log-storage.sh. Delete it, or run "sudo tools/log-storage.sh memory", to undo.
 [Journal]
 Storage=persistent
 SystemMaxUse=50M
 SyncIntervalSec=5m
 CONF
+    rm -f "$old"
     systemctl restart systemd-journald
     journalctl --flush
 else
-    rm -f "$conf"
+    rm -f "$conf" "$old"
     systemctl restart systemd-journald
     # What was kept stays readable with journalctl until it is deleted:  sudo rm -rf /var/log/journal/*
 fi

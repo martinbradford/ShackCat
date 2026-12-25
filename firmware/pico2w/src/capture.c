@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: frame capture from the ACC socket (PIO and DMA).
+// ShackCat Pico firmware: frame capture from the ACC socket (PIO and DMA).
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A PIO state machine shifts DATA2 in while CS is low, and DMA writes the bytes

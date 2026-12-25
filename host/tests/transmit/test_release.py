@@ -48,7 +48,7 @@ def server_log():
 
 
 start_radio()
-start_server(2, SCULAN101_TX_LONG_SECONDS='5', SCULAN101_DATA_FOLDER=FOLDER + '/release-data')  # its own password
+start_server(2, SHACKCAT_TX_LONG_SECONDS='5', SHACKCAT_DATA_FOLDER=FOLDER + '/release-data')  # its own password
 audio = Audio()
 time.sleep(.6)
 

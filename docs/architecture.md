@@ -1,7 +1,7 @@
 # Architecture
 
 1. **Pico 2W** captures spectrum data from the ACC socket and forwards it to the Pi 4B.
-2. **Pi 4B** (`ScuLan101.Server`) talks to the radio over USB (CAT serial plus USB audio), merges in the Pico's spectrum frames, and serves clients using the SCU-LAN10 protocol.
+2. **Pi 4B** (`ShackCat.Server`) talks to the radio over USB (CAT serial plus USB audio), merges in the Pico's spectrum frames, and serves clients using the SCU-LAN10 protocol.
 3. **Clients** such as 101Cats connect over the LAN.
 
 ## Open decisions

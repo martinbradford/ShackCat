@@ -1,10 +1,10 @@
 # Third-party notices
 
-SCU-LAN101 is GPL-3.0 (see [LICENSE](LICENSE)). It includes or uses the following, under their own licences.
+ShackCat is GPL-3.0 (see [LICENSE](LICENSE)). It includes or uses the following, under their own licences.
 
 ## TapoCSharp
 
-`third_party/tapo-csharp`, a git submodule of https://github.com/martinbradford/tapo-csharp. Used by `ScuLan101.Server` to switch the radio PSU's TP-Link Tapo smart socket.
+`third_party/tapo-csharp`, a git submodule of https://github.com/martinbradford/tapo-csharp. Used by `ShackCat.Server` to switch the radio PSU's TP-Link Tapo smart socket.
 
 ```
 MIT License
@@ -34,7 +34,7 @@ Both are under the MIT licence:
 
 Both by Colin Campbell MM5AGM, from https://github.com/mm5agm/Yaesu_ACC_Spectrum. What each licence means for this project is in [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
 
-**YaesuAccScope 0.4.1** reads and decodes the spectrum data in `ScuLan101.Server`. It is the unmodified NuGet package, used as a separate file, `YaesuAccScope.dll`, which can be replaced with another version.
+**YaesuAccScope 0.4.1** reads and decodes the spectrum data in `ShackCat.Server`. It is the unmodified NuGet package, used as a separate file, `YaesuAccScope.dll`, which can be replaced with another version.
 
 ```
 Copyright (C) 2026 Colin Campbell MM5AGM

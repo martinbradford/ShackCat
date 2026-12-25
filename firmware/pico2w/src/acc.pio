@@ -1,4 +1,4 @@
-; SCU-LAN101 Pico firmware: PIO programs for the ACC spectrum signals.
+; ShackCat Pico firmware: PIO programs for the ACC spectrum signals.
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ;
 ; CS is GP5 and CLOCK is GP3 here and in acc_pins.h: keep the two in step.

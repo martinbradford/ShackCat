@@ -93,7 +93,7 @@ Each direction has its own format, chosen in the client with **Receive quality**
 - The filters add 2.7 ms of delay.
 - It costs the Pi about 2% of one processor core for each direction.
 
-The client asks with `format=narrow&channels=left` (or `right`, `both`, `mixed`), and offers the WebSocket subprotocol `sculan101-formats`. If the Pi doesn't accept that, the client stops and says the Pi needs updating. Without it, the Pi ignores `format` and refuses narrow transmit audio, which an older program would play four times too fast. `host/tests/transmit/test_formats.py` checks this, and the pitch and level of what reaches the radio.
+The client asks with `format=narrow&channels=left` (or `right`, `both`, `mixed`), and offers the WebSocket subprotocol `shackcat-formats`. If the Pi doesn't accept that, the client stops and says the Pi needs updating. Without it, the Pi ignores `format` and refuses narrow transmit audio, which an older program would play four times too fast. `host/tests/transmit/test_formats.py` checks this, and the pitch and level of what reaches the radio.
 
 ## Transmit audio only while there is sound
 
@@ -105,7 +105,7 @@ With **Only while there is sound** ticked, as it is by default, the client sends
 
 Anything playing into the cable is sent, even while the radio receives. Untick it to send all the time.
 
-Over TCP, such a message is the sequence number and one byte, the number of silent blocks. Over UDP it is the header alone, with type 3 and that number in the repeat age. Both need the WebSocket subprotocol `sculan101-silence`, which also covers the formats.
+Over TCP, such a message is the sequence number and one byte, the number of silent blocks. Over UDP it is the header alone, with type 3 and that number in the repeat age. Both need the WebSocket subprotocol `shackcat-silence`, which also covers the formats.
 
 ## UDP audio link
 

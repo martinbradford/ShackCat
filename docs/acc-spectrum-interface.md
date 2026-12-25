@@ -1,6 +1,6 @@
 # ACC spectrum interface
 
-Status: working on our FTdx101D since 2026-12-24, on a breadboard. The cable is described in [SCU-LAN101-ACC-Pinout.md](SCU-LAN101-ACC-Pinout.md).
+Status: working on our FTdx101D since 2026-12-24, on a breadboard. The cable is described in [ShackCat-ACC-Pinout.md](ShackCat-ACC-Pinout.md).
 
 ## Sources
 
@@ -27,12 +27,12 @@ During that run the Pi also carried audio with no overruns, and CAT answered in 
 
 ## Licensing
 
-| Part of mm5agm's repo | Licence | What it means for SCU-LAN101 |
+| Part of mm5agm's repo | Licence | What it means for ShackCat |
 |---|---|---|
 | Firmware, viewer, docs | GPL-3.0 | Facts about the protocol (frame layout, timings, pinout) can be used freely. Copying or translating its code into our firmware makes our firmware a derivative work, which must be released under GPL-3.0 if distributed, with source. |
 | `YaesuAccScope` library | LGPL-3.0 | Our .NET server can reference it from NuGet without becoming GPL. Changes to the library itself must be shared under LGPL. |
 
-SCU-LAN101 is GPL-3.0, so code from mm5agm's firmware can be ported directly. Keep his copyright notices on anything ported and credit the source in the file header.
+ShackCat is GPL-3.0, so code from mm5agm's firmware can be ported directly. Keep his copyright notices on anything ported and credit the source in the file header.
 
 ## Porting plan
 

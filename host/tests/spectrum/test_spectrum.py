@@ -103,10 +103,10 @@ def frequency(row, point):
     return row['centre'] + (point - row['centrePoint']) * row['span'] / row['spanPoints']
 
 
-env = {k: v for k, v in os.environ.items() if not k.startswith('SCULAN101_')}
-env.update(DOTNET_ROOT=os.path.dirname(os.path.realpath(DOTNET)), LD_PRELOAD=FOLDER + '/shim.so', SCULAN101_PICO_PORT=FOLDER + '/pico',
-           SCULAN101_WEB_PORT=str(WEB), SCULAN101_RIGCTL_PORT='14632', SCULAN101_RAW_CAT_PORT='14634', SCULAN101_DATA_FOLDER=FOLDER + '/data')
-server = subprocess.Popen([DOTNET, FOLDER + '/server/ScuLan101.Server.dll'], env=env, stdout=open(FOLDER + '/server.log', 'w'), stderr=subprocess.STDOUT)
+env = {k: v for k, v in os.environ.items() if not k.startswith('SHACKCAT_')}
+env.update(DOTNET_ROOT=os.path.dirname(os.path.realpath(DOTNET)), LD_PRELOAD=FOLDER + '/shim.so', SHACKCAT_PICO_PORT=FOLDER + '/pico',
+           SHACKCAT_WEB_PORT=str(WEB), SHACKCAT_RIGCTL_PORT='14632', SHACKCAT_RAW_CAT_PORT='14634', SHACKCAT_DATA_FOLDER=FOLDER + '/data')
+server = subprocess.Popen([DOTNET, FOLDER + '/server/ShackCat.Server.dll'], env=env, stdout=open(FOLDER + '/server.log', 'w'), stderr=subprocess.STDOUT)
 running.append(server)
 for _ in range(80):
     time.sleep(.25)

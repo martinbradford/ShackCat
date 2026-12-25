@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: the ACC socket's pins.
+// ShackCat Pico firmware: the ACC socket's pins.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // All are PWM "B" channels, so the PWM hardware can count their edges.

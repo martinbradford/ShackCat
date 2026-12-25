@@ -19,7 +19,7 @@ A release (`TX0;` or `T 0`) counts from any CAT connection of the computer that 
 
 Keying is refused unless:
 
-- transmit is unlocked: from the [dashboard](dashboard.md), or with `SCULAN101_TX_ENABLE=1` at each start
+- transmit is unlocked: from the [dashboard](dashboard.md), or with `SHACKCAT_TX_ENABLE=1` at each start
 - the dashboard hasn't limited that computer to receive only
 - live transmit audio is arriving, from the same computer that asks to key
 - the radio's menu takes that mode's transmit audio from USB, not from its microphone: on both bands, if split is on or the sub band transmits. See [Modes](#modes)
@@ -27,7 +27,7 @@ Keying is refused unless:
 
 The Pi stops the transmission if:
 
-- it reaches the time limit: `SCULAN101_TX_MAX_SECONDS` (20 s by default), or `SCULAN101_TX_LONG_SECONDS` (180 s) while long transmissions are allowed on the dashboard, for WSPR
+- it reaches the time limit: `SHACKCAT_TX_MAX_SECONDS` (20 s by default), or `SHACKCAT_TX_LONG_SECONDS` (180 s) while long transmissions are allowed on the dashboard, for WSPR
 - the audio stops for 1 s, or its connection closes
 - the program that keyed the radio disconnects. A connection that dies without closing, as on a mobile link, counts after about 10 s: the Pi probes quiet CAT connections (TCP keepalive) and gives up on data that goes unanswered for 10 s (`TCP_USER_TIMEOUT`)
 - the radio stops answering, or its power, mode or transmit state changes (checked twice a second)

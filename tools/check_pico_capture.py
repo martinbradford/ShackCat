@@ -2,12 +2,12 @@
 """Check the packets from the Pico's ACC capture firmware.
 
 Reads the port for a while, then reports frames, gaps and bytes outside any
-packet. With the scu_lan101_selftest firmware, add --self-test to compare every
+packet. With the shackcat_selftest firmware, add --self-test to compare every
 byte of every frame with what the simulated radio sent.
 
     python3 tools/check_pico_capture.py --self-test --seconds 60
 
-The port is $SCULAN101_PICO_PORT, or /dev/ttyACM0.
+The port is $SHACKCAT_PICO_PORT, or /dev/ttyACM0.
 """
 import argparse
 import os
@@ -35,7 +35,7 @@ def expected_frame(number):
 
 def main():
     parser = argparse.ArgumentParser(description="Check the Pico's ACC capture packets.")
-    parser.add_argument("--port", default=os.environ.get("SCULAN101_PICO_PORT", "/dev/ttyACM0"))
+    parser.add_argument("--port", default=os.environ.get("SHACKCAT_PICO_PORT", "/dev/ttyACM0"))
     parser.add_argument("--seconds", type=float, default=30)
     parser.add_argument("--self-test", action="store_true", help="compare every byte")
     args = parser.parse_args()

@@ -1,4 +1,4 @@
-// SCU-LAN101 Pico firmware: the heartbeat link, ACC pin 12 back to pin 11.
+// ShackCat Pico firmware: the heartbeat link, ACC pin 12 back to pin 11.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Once a second the radio sends "alive" and a zero byte on pin 12, and streams

@@ -44,14 +44,14 @@ def start_radio():
 
 def start_server(max_seconds=6, **extra):
     global server
-    env = {k: v for k, v in os.environ.items() if not k.startswith('SCULAN101_')}
+    env = {k: v for k, v in os.environ.items() if not k.startswith('SHACKCAT_')}
     env.update(DOTNET_ROOT=os.path.dirname(os.path.realpath(DOTNET)), LD_PRELOAD=FOLDER + '/shim.so',
                ALSA_CONFIG_PATH=FOLDER + '/asound.conf',
-               SCULAN101_CAT_PORT=open(FOLDER + '/port').read(), SCULAN101_TX_AUDIO_DEVICE='txfile',
-               SCULAN101_WEB_PORT=str(WEB), SCULAN101_RIGCTL_PORT=str(RIG), SCULAN101_RAW_CAT_PORT=str(RAW), SCULAN101_TX_ENABLE='1',
-               SCULAN101_TX_MAX_SECONDS=str(max_seconds), SCULAN101_DATA_FOLDER=FOLDER + '/data')
+               SHACKCAT_CAT_PORT=open(FOLDER + '/port').read(), SHACKCAT_TX_AUDIO_DEVICE='txfile',
+               SHACKCAT_WEB_PORT=str(WEB), SHACKCAT_RIGCTL_PORT=str(RIG), SHACKCAT_RAW_CAT_PORT=str(RAW), SHACKCAT_TX_ENABLE='1',
+               SHACKCAT_TX_MAX_SECONDS=str(max_seconds), SHACKCAT_DATA_FOLDER=FOLDER + '/data')
     env.update(extra)
-    server = subprocess.Popen([DOTNET, SERVER + '/ScuLan101.Server.dll'], env=env,
+    server = subprocess.Popen([DOTNET, SERVER + '/ShackCat.Server.dll'], env=env,
                               stdout=open(FOLDER + '/server.log', 'a'), stderr=subprocess.STDOUT)
     for _ in range(80):
         time.sleep(.25)
@@ -148,13 +148,13 @@ class Audio:
         lines = ['GET ' + path + ' HTTP/1.1', 'Host: x', 'Connection: Upgrade', 'Upgrade: websocket',
                  'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: ' + key]
         if modern:
-            lines.append('Sec-WebSocket-Protocol: ' + (modern if isinstance(modern, str) else 'sculan101-formats'))
+            lines.append('Sec-WebSocket-Protocol: ' + (modern if isinstance(modern, str) else 'shackcat-formats'))
         self.socket.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
         reply = self.socket.recv(4096)
         self.code = reply.split()[1].decode()
         if self.code != '101':
             return
-        self.accepted = b'sculan101-' in reply
+        self.accepted = b'shackcat-' in reply
         if udp:
             frame = reply.split(b'\r\n\r\n', 1)[1]
             while len(frame) < 2 or len(frame) < 2 + frame[1]:

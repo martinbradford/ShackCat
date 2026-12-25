@@ -62,7 +62,7 @@ for program, text in (('systemctl', 'echo "$@" >> "%s/systemctl.log"' % FOLDER),
     os.chmod(FOLDER + '/bin/' + program, 0o755)
 with open(FOLDER + '/can', 'w') as f:
     f.write('s "challenge"\n')
-extra = dict(PATH=FOLDER + '/bin:' + os.environ['PATH'], SCULAN101_TX_ENABLE='0', INVOCATION_ID='test')
+extra = dict(PATH=FOLDER + '/bin:' + os.environ['PATH'], SHACKCAT_TX_ENABLE='0', INVOCATION_ID='test')
 
 start_radio()
 start_server(60, **extra)
@@ -84,7 +84,7 @@ check('saved for this user only, without the password',
 good = cookie
 cookie = None
 check('wrong password: refused', api('/sign-in', {'password': 'wrong password'})[0] == 403)
-check('a made-up session: refused', api('/transmit/unlock', signed_in=False, headers={'Cookie': 'sculan101=ABCD'})[0] == 401)
+check('a made-up session: refused', api('/transmit/unlock', signed_in=False, headers={'Cookie': 'shackcat=ABCD'})[0] == 401)
 cookie = good
 x = api('/transmit/unlock', headers={'Origin': 'http://evil.example'})
 check('another web site: refused', x[0] == 403 and not status()['transmit']['enabled'], x)
