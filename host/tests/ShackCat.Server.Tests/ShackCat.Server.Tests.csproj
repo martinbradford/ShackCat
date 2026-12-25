@@ -12,6 +12,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\ShackCat.Client\RadioTuner.cs" Link="RadioTuner.cs" />
+    <Compile Include="..\..\src\ShackCat.Client\RadioChoices.cs" Link="RadioChoices.cs" />
+    <Compile Include="..\..\src\ShackCat.Client\BandMemory.cs" Link="BandMemory.cs" />
     <ProjectReference Include="..\..\src\ShackCat.Server\ShackCat.Server.csproj" />
   </ItemGroup>
 </Project>

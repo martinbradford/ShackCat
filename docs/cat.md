@@ -16,6 +16,7 @@ Status: frequency, mode, transmit and power control confirmed on the FTdx101D. R
 - The serial ports and sound card stay visible with the radio switched off. Detect "radio off" by CAT going unanswered, not by the devices disappearing.
 - Cutting the radio's mains power is different: its USB hub drops out and comes back about 2 seconds later, with new `ttyUSB` numbers and a new sound card. The server then leaves the old port behind (closing it would hang for good, waiting for data that can't be sent), opens the port again through its `by-id` name, and confirms the release of any transmission it was making once the radio answers again. Until then it refuses to transmit, restart or shut down. `host/tests/transmit/test_unplug.py` checks this.
 - Changing mode from USB to DATA-U moved the VFO A reading from 14.074050 to 14.074750 MHz (+700 Hz), and back again on return to USB. A client that sets both should set the mode first, then the frequency.
+- **Don't use the band command `BS`.** It has no place for a receiver, and works on the one selected on the radio. Martin found with 101Cats that selecting the other receiver (`VS`) and going back makes the radio's screen flash and flicker. Both 101Cats and our client keep their own memory of each band, and set the frequency and mode of the receiver directly (`BandMemory.cs`).
 
 ## Raw Yaesu CAT over the network
 

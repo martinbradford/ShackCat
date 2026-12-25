@@ -32,6 +32,19 @@ In the Windows client's **Spectrum** window, on the receiver under the pointer, 
 - The red line and the frequencies always come from the radio, so they follow WSJT-X, 101Cats or the radio's own dial.
 - The client sends one frequency at a time and waits for the radio to confirm it (`RadioTuner.cs`). With a fast wheel it leaves out those in between, so it can't fill the radio's CAT port. It uses the Pi's raw CAT port, `SHACKCAT_RAW_CAT_PORT` ([cat.md](cat.md)).
 
+### Band and mode
+
+Above each receiver's spectrum are its **band** and **mode**. They show what the radio is on, whoever changed it, within about a second. They work even when no spectrum arrives, and are empty when the radio doesn't answer.
+
+- Choosing a band goes to the frequency and mode where that receiver last was on it. Main and Sub have a memory each. The first time, it starts at a usual SSB frequency (CW on 30 m, AM on **MW** and **General**).
+- The memory also learns from tuning done in other programs or on the radio, while the **Spectrum** window is open and shows that receiver. A frequency and mode count once they have stayed the same for half a second.
+- **General** is everything outside the other bands. The bands have their widest edges in any country, so check your own before transmitting.
+- As with tuning, nothing changes while the radio transmits.
+
+The memory is in `band-memory.json`, beside the client's [profiles](client-profiles.md), so each computer has its own. To forget everything, close the window and delete the file.
+
+The client sets the frequency and mode itself, and doesn't use the radio's band command. The reason is in [cat.md](cat.md#findings).
+
 The server reads the port in `SHACKCAT_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
 
 When nothing arrives, the page and the dashboard say why:
@@ -213,6 +226,6 @@ Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). The aud
 
 ## Testing without a radio
 
-`dotnet test host/tests/ShackCat.Server.Tests` tests the library, its connection to the server's feed, and tuning with the mouse against a stand-in for the CAT port, on Windows or the Pi.
+`dotnet test host/tests/ShackCat.Server.Tests` tests the library, its connection to the server's feed, and tuning, bands and modes against a stand-in for the CAT port, on Windows or the Pi.
 
 `host/tests/spectrum/run.sh` tests all this on the Pi with a simulated Pico and a separate server. `host/tests/spectrum/fakepico.py` can also play one of Colin's recordings.

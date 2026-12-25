@@ -75,7 +75,9 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Audio spectrum and oscilloscope in the feed and the library, sent only on request, and the audio spectrum in the Windows client ([spectrum.md](spectrum.md)). Tested with recordings and a simulated Pico
 - [ ] Check the audio spectrum on the radio
 - [x] Tuning with the mouse in the Windows client's spectrum window ([spectrum.md](spectrum.md#tuning-with-the-mouse)). Tested with a simulated radio
-- [ ] Check tuning with the mouse on the radio
+- [x] Tried on the radio by Martin (2026-12-25)
+- [x] Band and mode for each receiver in the same window, with our own band memory ([spectrum.md](spectrum.md#band-and-mode)). Tested with a simulated radio
+- [ ] Check band and mode on the radio
 - [ ] Oscilloscope display in the Windows client, if wanted
 - [ ] Spectrum in 101Cats, with that library
 - [ ] Spectrum input from the Pico in the Pi server, in both protocol modes

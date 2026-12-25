@@ -7,11 +7,12 @@ namespace ShackCat.Client;
 
 /// <summary>
 /// The radio's live spectrum, in a window of its own. It has its own connection to the Pi, and
-/// another to tune the radio with the mouse. Its choices are kept with the other settings.
+/// another to tune the radio and choose its bands and modes. Its choices are kept with the other settings.
 /// </summary>
 internal sealed class SpectrumForm : Form
 {
     private const int DrawMs = 40;
+    private const int MemorySaveMs = 30_000;
     private const string ColinsProject = "https://github.com/mm5agm/Yaesu_ACC_Spectrum";
 
     // Enough for a couple of seconds, if this window can't draw for a while.
@@ -29,7 +30,9 @@ internal sealed class SpectrumForm : Form
     private readonly TrackBar _floor = MakeSlider(0, SpectrumPicture.HighestFloor, "Floor");
     private readonly TrackBar _range = MakeSlider(SpectrumPicture.SmallestRange, SpectrumPicture.LargestRange, "Range");
     private readonly Label _state = new() { AutoSize = true, Margin = new Padding(3, 3, 3, 8) };
-    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5 };
+    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7 };
+    private readonly ReceiverBar _mainBar = new("Main");
+    private readonly ReceiverBar _subBar = new("Sub");
     private readonly SpectrumView _main = new("Main") { Dock = DockStyle.Fill };
     private readonly SpectrumView _sub = new("Sub") { Dock = DockStyle.Fill };
     private readonly SpectrumView _mainAudio = new("Main", true) { Dock = DockStyle.Fill };
@@ -46,6 +49,8 @@ internal sealed class SpectrumForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = DrawMs };
     private readonly TrafficMeter _traffic = new();
 
+    private readonly BandMemory _memory;
+
     private ClientSettings _settings;
     private string _server;
     private Feed? _feed;
@@ -53,9 +58,11 @@ internal sealed class SpectrumForm : Form
     private int _tunerPort;
     private long _bytesCounted;
     private bool _showing;
+    private long _memorySaved = Environment.TickCount64;
 
-    public SpectrumForm(ClientSettings settings, string server)
+    public SpectrumForm(ClientSettings settings, string server, BandMemory memory)
     {
+        _memory = memory;
         _settings = settings;
         _server = server;
         Text = "ShackCat spectrum";
@@ -69,7 +76,7 @@ internal sealed class SpectrumForm : Form
             control.Size = LogicalToDeviceUnits(control.Size);
         }
 
-        MinimumSize = new Size(480, 320);
+        MinimumSize = LogicalToDeviceUnits(new Size(480, 520));
         Padding = new Padding(8);
 
         _receiver.Items.AddRange(["Main", "Sub", "Both"]);
@@ -85,17 +92,21 @@ internal sealed class SpectrumForm : Form
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 0));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.Controls.Add(controls, 0, 0);
         _layout.Controls.Add(_state, 0, 1);
-        _layout.Controls.Add(_main, 0, 2);
-        _layout.Controls.Add(_sub, 0, 3);
-        _layout.Controls.Add(_mainAudio, 1, 2);
-        _layout.Controls.Add(_subAudio, 1, 3);
-        _layout.Controls.Add(_credit, 0, 4);
-        foreach (Control control in (Control[])[controls, _state, _credit])
+        _layout.Controls.Add(_mainBar, 0, 2);
+        _layout.Controls.Add(_main, 0, 3);
+        _layout.Controls.Add(_subBar, 0, 4);
+        _layout.Controls.Add(_sub, 0, 5);
+        _layout.Controls.Add(_mainAudio, 1, 3);
+        _layout.Controls.Add(_subAudio, 1, 5);
+        _layout.Controls.Add(_credit, 0, 6);
+        foreach (Control control in (Control[])[controls, _state, _mainBar, _subBar, _credit])
         {
             _layout.SetColumnSpan(control, 2);
         }
@@ -130,9 +141,21 @@ internal sealed class SpectrumForm : Form
             };
         }
 
+        foreach (ReceiverBar bar in (ReceiverBar[])[_mainBar, _subBar])
+        {
+            bool sub = bar == _subBar;
+            bar.BandChosen += band => _tuner?.SelectBand(sub, band);
+            bar.ModeChosen += mode => _tuner?.SelectMode(sub, mode);
+            bar.Chosen += () => (sub ? _sub : _main).Focus();
+        }
+
         _timer.Tick += (_, _) => TakeRows();
         Shown += (_, _) => Connect();
-        FormClosed += (_, _) => Disconnect();
+        FormClosed += (_, _) =>
+        {
+            Disconnect();
+            _memory.Save();
+        };
     }
 
     /// <summary>Changes to other settings, which this window then keeps up to date, or another address.</summary>
@@ -267,14 +290,14 @@ internal sealed class SpectrumForm : Form
         // Not read back from Visible, which is false for everything until the window is open.
         bool main = ChosenReceivers != SpectrumReceivers.Sub;
         bool sub = ChosenReceivers != SpectrumReceivers.Main;
-        _main.Visible = main;
-        _sub.Visible = sub;
+        _main.Visible = _mainBar.Visible = main;
+        _sub.Visible = _subBar.Visible = sub;
         _mainAudio.Visible = main && _audio.Checked;
         _subAudio.Visible = sub && _audio.Checked;
         _layout.ColumnStyles[0].Width = _audio.Checked ? 72 : 100;
         _layout.ColumnStyles[1].Width = _audio.Checked ? 28 : 0;
-        _layout.RowStyles[2].Height = main ? 50 : 0;
-        _layout.RowStyles[3].Height = sub ? 50 : 0;
+        _layout.RowStyles[3].Height = main ? 50 : 0;
+        _layout.RowStyles[5].Height = sub ? 50 : 0;
     }
 
     private void ChangeFeed()
@@ -295,7 +318,8 @@ internal sealed class SpectrumForm : Form
         _bytesCounted = 0;
         _feed = new Feed(_server, ChosenReceivers, ChosenEvery, _audio.Checked);
         _tunerPort = _settings.RawCatPort;
-        _tuner = new RadioTuner(new Uri($"http://{_server}/").Host, _tunerPort);
+        _tuner = new RadioTuner(new Uri($"http://{_server}/").Host, _tunerPort, _memory,
+            ChosenReceivers != SpectrumReceivers.Sub, ChosenReceivers != SpectrumReceivers.Main);
         _timer.Start();
     }
 
@@ -343,6 +367,22 @@ internal sealed class SpectrumForm : Form
         _bytesCounted = bytes;
         _traffic.Update();
         ShowState(feed);
+        ShowBandAndMode(_mainBar, false);
+        ShowBandAndMode(_subBar, true);
+        if (Environment.TickCount64 - _memorySaved > MemorySaveMs)
+        {
+            _memorySaved = Environment.TickCount64;
+            _memory.Save();
+        }
+    }
+
+    private void ShowBandAndMode(ReceiverBar bar, bool sub)
+    {
+        // Until a change has gone through, the bar keeps showing what was chosen.
+        if (_tuner is RadioTuner tuner && !tuner.IsChanging(sub))
+        {
+            bar.ShowState(tuner.StateOf(sub));
+        }
     }
 
     private void ShowState(Feed feed)
@@ -354,7 +394,7 @@ internal sealed class SpectrumForm : Form
                 + $"Rows lost: {status.PacketsMissed} between the Pico and the Pi, {feed.Client.RowsSkipped} left out for a slow network";
         if (_tuner?.Problem is string problem)
         {
-            text = $"Not tuned: {problem}. {text}";
+            text = $"Not changed: {problem}. {text}";
         }
 
         if (_state.Text != text)

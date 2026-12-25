@@ -528,7 +528,7 @@ internal sealed class MainForm : Form
             return;
         }
 
-        SpectrumForm form = new(_settings, server);
+        SpectrumForm form = new(_settings, server, new BandMemory(BandMemory.DefaultPath));
         form.FormClosed += (_, _) =>
         {
             _spectrum = null;
