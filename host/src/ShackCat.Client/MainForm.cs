@@ -32,7 +32,7 @@ internal sealed class MainForm : Form
     private readonly NumericUpDown _silence = new() { Minimum = 0, Maximum = ClientSettings.MaximumSilenceMs, Increment = 100, Width = 80 };
     private readonly NumericUpDown _smallest = new() { Minimum = 40, Maximum = 500, Increment = 10, Width = 80 };
     private readonly NumericUpDown _repeat = new() { Minimum = AudioPacket.ShortestRepeatMs, Maximum = AudioPacket.LongestRepeatMs, Increment = 10, Width = 80 };
-    private readonly Button _start = new() { Text = "Start", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
+    private readonly Button _start = new() { Text = "Start audio", AutoSize = true, Padding = new Padding(16, 4, 16, 4) };
     private readonly Button _reset = new() { Text = "Reset counts", AutoSize = true, Padding = new Padding(8, 4, 8, 4) };
     private readonly CheckBox _send = new() { Text = "Send transmit audio", AutoSize = true, Enabled = false };
     private readonly CheckBox _skipSilence = new() { Text = "Only while there is sound, to save traffic", AutoSize = true };
@@ -854,7 +854,7 @@ internal sealed class MainForm : Form
 
         StartReceiver(server);
         _startedUtc = DateTime.UtcNow;
-        _start.Text = "Stop";
+        _start.Text = "Stop audio";
         _server.Enabled = false;
         _output.Enabled = false;
         _linkChoice.Enabled = false;
@@ -902,7 +902,7 @@ internal sealed class MainForm : Form
         _stop?.Cancel();
         _stop = null;
         _receiver = null;
-        _start.Text = "Start";
+        _start.Text = "Start audio";
         _server.Enabled = true;
         _output.Enabled = true;
         _linkChoice.Enabled = true;
