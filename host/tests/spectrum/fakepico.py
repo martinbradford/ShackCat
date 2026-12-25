@@ -29,11 +29,22 @@ def receiver(frame, levels_at, vfo_at, left_at, span_at, passband_at, vfo, span,
     frame[span_at] = 1 << 6 | SPANS.index(span)
 
 
+def audio(frame, at, tone):
+    """An audio spectrum with a tone in a 3 kHz filter, and an oscilloscope trace."""
+    levels = [254] + [random.randint(150, 180) if 5 < i < 150 else 10 for i in range(1, 200)]
+    levels[tone // 20] = 230
+    frame[at:at + 200] = bytes(255 - v for v in levels)
+    frame[at + 200:at + 600] = bytes(v for _ in range(200) for v in (random.randint(150, 200), random.randint(50, 100)))
+
+
 def made_up(number):
     frame = bytearray(4096)
     main = 14074000 + 100 * (number // 25 % 50)
     receiver(frame, 0, 3068, 3076, 3062, 3036, main, 20000, ((14070000, 180), (14075000, 220)))
     receiver(frame, POINTS, 3094, 3098, 3084, 3040, 7100000, 100000, ((7130000, 200),))
+    audio(frame, 1700, 1000)
+    audio(frame, 2300, 1500)
+    frame[3056] = 4 | 2 << 3 | 1 << 5       # 100 ms, oscilloscope attenuator 2, spectrum attenuator 1
     return bytes(frame)
 
 

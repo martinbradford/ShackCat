@@ -14,6 +14,8 @@ Open `http://<Pi address>:8080/spectrum` in a browser, or follow the link on the
 
 The Windows client has the same picture in a window of its own: press **Spectrum**. It works whether or not the audio is running, and its choices are part of the client's profiles, so a profile for a slow link can ask for fewer rows. The window says how much of the network the spectrum is using.
 
+Tick **Audio** to add each receiver's audio spectrum and its waterfall, from 0 to 4 kHz. It starts off, because it takes about a quarter more of the network. The radio works it out before the volume control but after the receive filter, so it shows the filter's shape and the signals inside it. It looks best with the radio's AGC on. Its colours follow the strongest signals, and **Floor** and **Range** don't change them.
+
 The server reads the port in `SCULAN101_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
 
 When nothing arrives, the page and the dashboard say why:
@@ -30,6 +32,8 @@ This is our own format, not the SCU-LAN10's, which is still to be documented ([s
 
 ### The C# library
 
+The library contains no code by Colin MM5AGM, but it exists only because he worked out the radio's scope data and shared it in [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum). Please credit him in programs that use it.
+
 `host/src/ScuLan101.Spectrum` is a library for .NET 8 or later. It uses no packages, no user interface and nothing that only Windows has. It is under the BSD 3-Clause licence, unlike the rest of this repository, so a program under another licence can include it. To keep it so, never put GPL code in it or make it refer to our other projects.
 
 | Class | What it does |
@@ -37,6 +41,8 @@ This is our own format, not the SCU-LAN10's, which is still to be documented ([s
 | `SpectrumClient` | Connects to the Pi, connects again after a break, and raises `RowReceived` and `StatusReceived`. The events come on a background thread |
 | `SpectrumRow` | One row of one receiver: the levels, VFO, centre and span, with `FrequencyOf` and `PointOf` to go between points and hertz |
 | `SpectrumPicture` | Makes the waterfall's pixels and the averaged trace from the rows, moves old rows when the tuning changes, and follows the noise floor. `Marks` gives round frequencies for an axis |
+| `AudioSpectrumRow` | One receiver's audio spectrum: 200 levels, 20 Hz apart. `SpectrumPicture.ForAudio()` makes its waterfall |
+| `OscilloscopeRow` | One receiver's oscilloscope trace: the highest and lowest sample in each of 200 columns, and the radio's settings |
 | `SpectrumFlow` | The limit on rows waiting on the network. Only the server needs it |
 
 Refer to the project, or build it and refer to `ScuLan101.Spectrum.dll`. `ScuLan101.Client` is an example with Windows Forms (`SpectrumForm.cs`, `SpectrumView.cs`).
@@ -109,6 +115,15 @@ public sealed class SpectrumWaterfall : Control
 
 For the trace, draw `picture.Trace` with `picture.HeightOf(level)`, which is 0 at the bottom and 1 at the top. A row's 850 points go a little beyond its span at each end.
 
+For the audio, ask for it when making the client. An audio picture is drawn in the same way, with frequencies from 0 Hz:
+
+```csharp
+SpectrumPicture audio = SpectrumPicture.ForAudio();
+SpectrumClient client = new(server, SpectrumReceivers.Main, audio: true, oscilloscope: true);
+client.AudioReceived += row => Dispatcher.UIThread.Post(() => audio.Add(row));
+client.OscilloscopeReceived += trace => { /* trace.HighestOf(column), trace.LowestOf(column) */ };
+```
+
 ### The feed
 
 Open a WebSocket to `ws://<Pi address>:8080/spectrum-data`. Query:
@@ -116,16 +131,22 @@ Open a WebSocket to `ws://<Pi address>:8080/spectrum-data`. Query:
 - `receiver`: `main`, `sub` or `both` (the default).
 - `every`: `1` for all 25 rows a second (the default), `2` for every other one, up to `25`.
 - `ack`: `1` if the viewer will say how many rows have reached it. Use this on anything but a local network.
+- `audio`: `1` to get the audio spectrum too.
+- `oscilloscope`: `1` to get the oscilloscope trace too.
 
-With `ack=1` the server never has more than 16 rows on their way, about 14 KB. When the network can't keep up it leaves rows out, and sends a new one when there is room. Without it, rows can pile up in the network's own buffers, where they arrive late and hold up the audio on the same link. The viewer counts the binary messages it has received since it connected, and sends the total as a binary message of 4 bytes (uint32, little-endian), at least once every 4 rows. A server from before this was added ignores both.
+`receiver` and `every` apply to all three. Without `audio` and `oscilloscope` the feed is what it was before they were added, and an older server ignores them.
+
+With `ack=1` the server never has more than 16 rows on their way, about 14 KB, or 16 more for each of `audio` and `oscilloscope`. When the network can't keep up it leaves rows out, and sends a new one when there is room. Without it, rows can pile up in the network's own buffers, where they arrive late and hold up the audio on the same link. The viewer counts the binary messages it has received since it connected, and sends the total as a binary message of 4 bytes (uint32, little-endian), at least once every 4 rows. A server from before this was added ignores both.
 
 **Text messages** come once a second: the state of the link, as JSON with `picoConnected`, `message`, `framesPerSecond`, `packetsMissed`, `firmware` and `notSent`. `packetsMissed` leaves out the first 6 seconds after the server opens the port, so it doesn't count rows from before the server was listening.
 
-**Binary messages** are one row of one receiver each, 882 bytes. Numbers are little-endian.
+**Binary messages** are one row of one receiver each. Numbers are little-endian. The first byte says which kind: 1 for the spectrum, 2 for the audio spectrum and 3 for the oscilloscope. Ignore any other kind, but count it.
+
+A spectrum row has 882 bytes:
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | uint8 | Version, 1. Ignore messages with another |
+| 0 | uint8 | Kind, 1 |
 | 1 | uint8 | 0 Main, 1 Sub |
 | 2 | uint8 | 1 if the frequencies make sense |
 | 3 | uint8 | 0 Cursor, 1 Center, 2 Fix, 255 unknown |
@@ -142,7 +163,37 @@ With `ack=1` the server never has more than 16 rows on their way, about 14 KB. W
 
 The frequency of point *i* is `centre + (i - centrePoint) * span / spanPoints`.
 
-Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). `receiver=main&every=5` takes about a tenth of that. A viewer that can't keep up loses rows. With `ack=1` it also never falls far behind.
+An audio spectrum row has 216 bytes:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | uint8 | Kind, 2 |
+| 1 | uint8 | 0 Main, 1 Sub |
+| 2 | uint8 | The radio's attenuator for it, 0 to 2, shared by both receivers |
+| 3 | uint8 | Zero |
+| 4 | uint32 | Sequence, the same as in the spectrum row of the same frame |
+| 8 | uint16 | Number of points, 200 |
+| 10 | uint16 | Zero |
+| 12 | uint16 | Hertz from one point to the next, 20 |
+| 14 | uint16 | Zero |
+| 16 | bytes | The points, from 0 Hz up, higher for stronger. The first two can stand at a fixed high level |
+
+An oscilloscope row has 416 bytes:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | uint8 | Kind, 3 |
+| 1 | uint8 | 0 Main, 1 Sub |
+| 2 | uint8 | The radio's attenuator for it, 0 to 2, shared by both receivers |
+| 3 | uint8 | The radio's time setting, 0 to 5 for 1, 3, 10, 30, 100 and 300 ms, also shared |
+| 4 | uint32 | Sequence, as above |
+| 8 | uint16 | Number of columns, 200 |
+| 10 | 6 bytes | Zero |
+| 16 | bytes | For each column, the highest and then the lowest sample. 128 is no signal |
+
+In recordings from Colin's radios the audio is in every frame, whatever the radio's screen shows, but it changes only about 20 times a second.
+
+Both receivers at the full rate take about 45 KB a second (0.36 Mbit/s). The audio spectrum adds about 0.09 Mbit/s to that, and the oscilloscope about 0.17. `receiver=main&every=5` takes about a tenth. A viewer that can't keep up loses rows. With `ack=1` it also never falls far behind.
 
 ## Testing without a radio
 

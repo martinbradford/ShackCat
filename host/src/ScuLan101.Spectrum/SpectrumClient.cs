@@ -61,7 +61,10 @@ public sealed class SpectrumClient : IAsyncDisposable
     /// <param name="server">The Pi's address and web port, such as <c>192.168.1.50:8080</c>.</param>
     /// <param name="receivers">Main, Sub or both.</param>
     /// <param name="every">1 for all 25 rows a second, 2 for every other one, and so on up to 25.</param>
-    public SpectrumClient(string server, SpectrumReceivers receivers = SpectrumReceivers.Both, int every = 1)
+    /// <param name="audio">Also ask for the audio spectrum, about a quarter more traffic.</param>
+    /// <param name="oscilloscope">Also ask for the oscilloscope trace, about half as much again as the spectrum.</param>
+    public SpectrumClient(string server, SpectrumReceivers receivers = SpectrumReceivers.Both, int every = 1,
+        bool audio = false, bool oscilloscope = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(server);
         ArgumentOutOfRangeException.ThrowIfLessThan(every, 1);
@@ -72,12 +75,18 @@ public sealed class SpectrumClient : IAsyncDisposable
             SpectrumReceivers.Sub => "sub",
             _ => "both",
         };
-        _address = new Uri($"ws://{server}/spectrum-data?receiver={receiver}&every={every}&ack=1");
+        _address = new Uri($"ws://{server}/spectrum-data?receiver={receiver}&every={every}&ack=1{(audio ? "&audio=1" : "")}{(oscilloscope ? "&oscilloscope=1" : "")}");
         _every = every;
     }
 
     /// <summary>One row of one receiver. Main and Sub of the same moment share a sequence number.</summary>
     public event Action<SpectrumRow>? RowReceived;
+
+    /// <summary>One receiver's audio spectrum, if asked for. An older server never sends it.</summary>
+    public event Action<AudioSpectrumRow>? AudioReceived;
+
+    /// <summary>One receiver's oscilloscope trace, if asked for.</summary>
+    public event Action<OscilloscopeRow>? OscilloscopeReceived;
 
     /// <summary>Once a second, and at once after connecting.</summary>
     public event Action<SpectrumStatus>? StatusReceived;
@@ -203,6 +212,14 @@ public sealed class SpectrumClient : IAsyncDisposable
             {
                 CountSkipped(row);
                 RowReceived?.Invoke(row);
+            }
+            else if (AudioSpectrumRow.TryDecode(message.AsSpan(0, length), out AudioSpectrumRow? audio))
+            {
+                AudioReceived?.Invoke(audio);
+            }
+            else if (OscilloscopeRow.TryDecode(message.AsSpan(0, length), out OscilloscopeRow? trace))
+            {
+                OscilloscopeReceived?.Invoke(trace);
             }
         }
     }

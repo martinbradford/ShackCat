@@ -108,6 +108,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SCULAN101_SPECTRUM_FLOOR` | `60` | Level at the bottom of the picture, 0 to 220 |
 | `SCULAN101_SPECTRUM_RANGE` | `120` | Levels shown above the bottom, 20 to 250 |
 | `SCULAN101_SPECTRUM_SMOOTH` | `1` | `1` averages the trace over the last few rows |
+| `SCULAN101_SPECTRUM_AUDIO` | `0` | `1` also shows the audio spectrum. Set by **Audio** in the **Spectrum** window |
 | `SCULAN101_CAT_COM_PORT` | (none) | The client's end of a pair of virtual COM ports |
 | `SCULAN101_TX_INPUT_DEVICE` | (none) | Name of the sound input to send as transmit audio, normally a virtual cable |
 
@@ -118,10 +119,11 @@ All paths in the repository are relative. Anything that differs between machines
 
 ## Licence
 
-SCU-LAN101 is free software under the GNU General Public License v3.0; see [LICENSE](LICENSE). This matches the licence of the ESP32 firmware it builds on. The spectrum library, `host/src/ScuLan101.Spectrum`, is instead under the [BSD 3-Clause licence](host/src/ScuLan101.Spectrum/LICENSE), so that other programs can include it.
+SCU-LAN101 is free software under the GNU General Public License v3.0; see [LICENSE](LICENSE). This matches the licence of the ESP32 firmware it builds on. The Pico firmware files that hold code from it are under version 3 only. The spectrum library, `host/src/ScuLan101.Spectrum`, is instead under the [BSD 3-Clause licence](host/src/ScuLan101.Spectrum/LICENSE), so that other programs can include it.
 
 ## Acknowledgements
 
-- **Colin MM5AGM** for [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), which decoded the scope data on the ACC socket and built a working ESP32-S3 interface. The Pico 2W firmware here builds on that work. Its firmware is GPL-3.0 and its `YaesuAccScope` library LGPL-3.0; see [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
+- **Colin MM5AGM** for [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum), which decoded the scope data on the ACC socket and built a working ESP32-S3 interface. The Pico 2W firmware here builds on that work, and the server, web page and Windows client can show the spectrum only because of it. Its firmware is GPL-3.0 and its `YaesuAccScope` library LGPL-3.0; see [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
 - **Eugene YO9VA** for the FTDX10 support in that project.
+- **The people whose earlier work on the FTDX10 and FT-710 Colin built on**: SLTPLAN, sanjint.com, ratmandu and CarrierWaveApp. His [credits](https://github.com/mm5agm/Yaesu_ACC_Spectrum#credits-and-background) say what each of them found.
 - **Martin Alderson** for [TapoCSharp](https://github.com/martinbradford/tapo-csharp) (MIT), used to switch the PSU's Tapo smart socket, and **Mihai Dinculescu** for the Rust [tapo](https://github.com/mihai-dinculescu/tapo) crate (MIT) that it follows. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
