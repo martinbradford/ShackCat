@@ -10,6 +10,7 @@ FOLDER = os.environ['TEST_FOLDER']
 SERVER = os.environ['TEST_SERVER']
 DOTNET = os.environ['TEST_DOTNET']
 UDP = 'udp' in os.environ.get('TEST_LINK', '')
+POLLING = os.environ.get('TEST_POLLING') == '1'  # the server asks the radio all the time
 NARROW = 'narrow' in os.environ.get('TEST_LINK', '')
 WEB, RIG, RAW = 18080, 14532, 14534
 BASE = 'http://127.0.0.1:%d' % WEB
@@ -50,6 +51,8 @@ def start_server(max_seconds=6, **extra):
                SHACKCAT_CAT_PORT=open(FOLDER + '/port').read(), SHACKCAT_TX_AUDIO_DEVICE='txfile',
                SHACKCAT_WEB_PORT=str(WEB), SHACKCAT_RIGCTL_PORT=str(RIG), SHACKCAT_RAW_CAT_PORT=str(RAW), SHACKCAT_TX_ENABLE='1',
                SHACKCAT_TX_MAX_SECONDS=str(max_seconds), SHACKCAT_DATA_FOLDER=FOLDER + '/data')
+    if POLLING:
+        env.update(SHACKCAT_CAT_POLLING='1')
     env.update(extra)
     server = subprocess.Popen([DOTNET, SERVER + '/ShackCat.Server.dll'], env=env,
                               stdout=open(FOLDER + '/server.log', 'a'), stderr=subprocess.STDOUT)

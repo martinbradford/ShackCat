@@ -39,7 +39,7 @@ There are two ways to use it:
 | `EX` for RPTT select and PC keying | Refused: they could let a serial line key the radio |
 | `EX` for the transmit time-out timer | Refused: it's the last protection if the Pi fails |
 | `EX05...` | Refused, even to read: resets, SD card format and firmware update |
-| `AI1`, `AI0` | Auto Information on or off for this program only. With it on, the program gets every change the radio reports, whoever made it, in order. Programs that don't ask never see reports. The Pi switches the radio's own setting on while any program wants it, and on again after the radio has been off |
+| `AI1`, `AI0` | Auto Information on or off for this program only. With it on, the program gets every change the radio reports, whoever made it, in order. Programs that don't ask never see reports. The radio's own setting is the Pi's business: it stays on whatever programs ask for (see [Leaving the radio alone](#leaving-the-radio-alone)) |
 | `PS0`, `PS1` | Switch the radio off and on, with the same checks as the dashboard |
 | Other settings, while transmitting | Refused if they could change the frequency, mode, antenna or band, or raise the power over the limit |
 
@@ -50,6 +50,21 @@ While it sends Auto Information, the radio loses part of a question every few se
 Menu numbers come from the 1912-D manual. Check them against the radio after a firmware update.
 
 There is no login: anyone on the LAN can control the radio. Don't expose the port to the internet.
+
+## Leaving the radio alone
+
+A CAT command counts as somebody using the radio, and stops its screen saver. So the server doesn't poll the radio while nothing happens. It works as 101Cats does: the radio reports every change by itself (Auto Information), and programs' questions are answered from what is known.
+
+- **At rest** (receiving, and 2 s after the last change) the radio isn't sent anything. The dashboard's S-meter comes from the radio's `RM0` reports.
+- **After any change**, whether reported by the radio or set by a program, the server asks for the status several times a second until 2 s after the last one. The radio doesn't report what is set by CAT.
+- **While transmitting**, however it was keyed, it polls as it always did. The checks before and during a transmission always ask the radio itself, never the memory.
+- **Programs' questions** go to the radio once. At rest, the same question is then answered from memory, for the settings that the CAT manual says are reported: frequency, mode, power, split, VFO, filters, gains and so on. The S-meter (`SM0`, `SM1`, `RM0`) comes from the reports, and `TX` from the server's own status. Questions that always reach the radio include menu items (`EX`), scope settings (`SS`), the clock (`DT`), and the other meters. A change of any setting clears the whole memory.
+- **Auto Information** is on for as long as the server runs. `AI0` and `AI1` from a program only decide whether that program gets the reports.
+- **If the S-meter reports stop** for 2 s, the server sends `AI1;`, in case something switched them off, and logs it. If that doesn't help, it tries again after 4 s, 8 s and so on, up to a minute, or an hour while the Pico's spectrum shows that the radio is on. With no sign of life at all, it asks the radio whether it is on. So a radio switched off at its front panel is noticed after about 5 s.
+
+The dashboard shows how long the radio has been left alone, and the last command sent to it. `/status` has the same under `cat`, with the last report. `SHACKCAT_CAT_POLLING=1` brings back polling all the time.
+
+Seen on the FTdx101D on 2026-12-27: with the server stopped, the screen saver started after its 15 minutes although the spectrum was streaming over the ACC socket. Starting the server again, which then polled, soon stopped it.
 
 ## Virtual COM port
 

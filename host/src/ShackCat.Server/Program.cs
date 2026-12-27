@@ -71,6 +71,7 @@ internal static class Program
 
         WebApplication app = builder.Build();
         app.UseWebSockets();
+        app.Services.GetRequiredService<SpectrumLink>().RadioHeard = app.Services.GetRequiredService<CatLink>().RadioHeard;
         _ = app.Services.GetRequiredService<Accounts>();
         Dashboard.Map(app);
         SpectrumPage.Map(app);
@@ -78,6 +79,7 @@ internal static class Program
             SpectrumLink spectrum) => Results.Json(new
         {
             radio = cat.Status,
+            cat = cat.DescribeTraffic(),
             audio = new { running = audio.Running, blocks = audio.Blocks, overruns = audio.Overruns },
             transmit = transmit.Describe(),
             transmitAudio = transmitAudio.Describe(),

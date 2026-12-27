@@ -8,6 +8,10 @@ internal sealed class ServerSettings
 {
     public string? CatPort { get; init; }
     public int CatBaud { get; init; }
+
+    /// <summary>Whether to ask the radio for its status all the time, as before, instead of relying on its own reports.</summary>
+    public bool CatPolling { get; init; }
+
     public string? AudioDevice { get; init; }
     public string? PicoPort { get; init; }
     public int ListenPort { get; init; }
@@ -42,6 +46,7 @@ internal sealed class ServerSettings
         {
             CatPort = ReadString("SHACKCAT_CAT_PORT"),
             CatBaud = ReadInt("SHACKCAT_CAT_BAUD", 38400),
+            CatPolling = ReadString("SHACKCAT_CAT_POLLING") == "1",
             AudioDevice = ReadString("SHACKCAT_AUDIO_DEVICE"),
             PicoPort = ReadString("SHACKCAT_PICO_PORT"),
             ListenPort = ReadInt("SHACKCAT_LISTEN_PORT", 0),

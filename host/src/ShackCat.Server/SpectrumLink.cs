@@ -45,6 +45,9 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
     private long? _heartbeats;
     private bool _heartbeatsRising;
 
+    /// <summary>Called with each frame, which shows that the radio is on.</summary>
+    public Action? RadioHeard { get; set; }
+
     /// <summary>What the viewers and the dashboard are told.</summary>
     internal sealed record Snapshot(bool PicoConnected, string Message, int FramesPerSecond, long PacketsMissed,
         string? Firmware, long? NotSent);
@@ -155,6 +158,7 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
     {
         Volatile.Write(ref _heardAt, Environment.TickCount64);
         Interlocked.Increment(ref _framesSinceCheck);
+        RadioHeard?.Invoke();
         uint sequence = unchecked(++_sequence);
         if (_viewers.IsEmpty)
         {

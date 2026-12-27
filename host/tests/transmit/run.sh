@@ -25,9 +25,12 @@ run() {
     TEST_LINK="$2" timeout 300 python3 "$here/test_$1.py" || { failed=1; tail -20 "$TEST_FOLDER/server.log"; }
 }
 
-[ $# -gt 0 ] || set -- transmit formats crash unplug release power dashboard cat busy
+[ $# -gt 0 ] || set -- transmit formats crash unplug release power dashboard cat busy quiet
 for test in "$@"; do
     run "$test" tcp
+    if [ "$test" = cat ]; then
+        TEST_POLLING=1 run "$test" "tcp, polling"
+    fi
     if [ "$test" = transmit ]; then
         run "$test" udp
         run "$test" tcp-narrow

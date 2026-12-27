@@ -10,7 +10,9 @@ Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front 
   off      switched off, until it gets the power-on sequence
   noff     ignores the power-off command
 "lossy" loses every 41st command, or the start of it, as the real one does while it sends
-reports. "spin 500" turns the dial quickly, and "sleep 800" answers nothing for 800 ms, then catches up.
+reports. "meter" and "nometer" choose whether it also reports its S-meter all the time, as the real
+one does. "untold" and "told" choose whether settings made by CAT are left out of its reports, as the
+real one leaves them out. "forget" makes it forget that it should report. "spin 500" turns the dial quickly, and "sleep 800" answers nothing for 800 ms, then catches up.
 """
 import os, pty, select, sys, time, tty
 
@@ -27,6 +29,8 @@ state = {'FA': '014074000', 'FB': '006999300', 'MD0': 'C', 'SM0': '100', 'TX': '
          'ID': '0681', 'RM4': '011000', 'RM5': '022000', 'RM6': '033000'}
 LONG_NAMES = ('MD0', 'MD1', 'SM0', 'RM4', 'RM5', 'RM6', 'AG0', 'AN0', 'SH0', 'NA0', 'KM1')
 mode = 'ok'
+meter = untold = False
+metered = 0
 previous = 0
 handled = 0
 spin = iter(())
@@ -93,7 +97,7 @@ def handle(command):
             log('TX ' + value + ' power ' + state['PC'])
     changed = state.get(name) != value
     state[name] = value
-    if changed and name != 'AI':
+    if changed and name != 'AI' and not untold:
         report(name)
 
 
@@ -108,6 +112,12 @@ while True:
         else:
             if order.startswith('spin '):  # the dial, turned quickly
                 spin = iter(range(int(order[5:])))
+            elif order in ('meter', 'nometer'):
+                meter = order == 'meter'
+            elif order in ('told', 'untold'):
+                untold = order == 'untold'
+            elif order == 'forget':
+                state['AI'] = '0'
             elif order.startswith('sleep '):
                 os.remove(folder + '/ctl')
                 log('CTL ' + order)
@@ -120,6 +130,9 @@ while True:
     except OSError:
         pass
     step = next(spin, None)
+    if meter and time.time() - metered > .2 and state['AI'] == '1' and mode in ('ok', 'lossy'):
+        metered = time.time()
+        os.write(master, ('RM0%03d000;' % (100 + int(metered * 5) % 20)).encode())
     if step is not None:
         state['FB'] = '%09d' % (7000000 + step)
         report('FB')

@@ -16,10 +16,16 @@ internal sealed record RadioStatus(bool RadioOn, long VfoA, long VfoB, string Mo
 }
 
 /// <summary>
-/// Owns the radio's CAT port. Polls status, and offers network clients a few typed
+/// Owns the radio's CAT port. Keeps the radio's status, and offers network clients a few typed
 /// operations, and raw commands that <see cref="ShackCat.Protocol.CatCommand"/> has passed.
 /// Only <see cref="TransmitControl"/> may call <see cref="TryKey"/>.
 /// </summary>
+/// <remarks>
+/// The radio may take any CAT command for somebody using it, which would keep its screen saver from
+/// starting. So while nothing changes in receive, the radio isn't asked anything: it reports each
+/// change by itself (Auto Information). Any change, and any transmission, brings the polling back
+/// until things have settled. See "Leaving the radio alone" in docs/cat.md.
+/// </remarks>
 internal sealed class CatLink : BackgroundService
 {
     // FTdx101D receive range.
@@ -32,6 +38,33 @@ internal sealed class CatLink : BackgroundService
     // For a radio that reports so much that its answer is held up.
     private static readonly TimeSpan _busyAnswerLimit = TimeSpan.FromSeconds(1);
 
+    // How long to go on polling after a change. The radio can take about a second over one.
+    private static readonly TimeSpan _settling = TimeSpan.FromSeconds(2);
+
+    // The radio reports its S-meter several times a second. Without that for this long, it is told
+    // again to report, as 101Cats does, in case something has switched its reports off.
+    private static readonly TimeSpan _meterLimit = TimeSpan.FromSeconds(2);
+
+    // How long it then has to show that it is on.
+    private static readonly TimeSpan _reminderLimit = TimeSpan.FromSeconds(1);
+
+    // If that brings no S-meter, the wait before the next time doubles, up to one of these. The
+    // longer one is for when the spectrum shows that the radio is on.
+    private static readonly TimeSpan _reminderWait = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _reminderWaitWhileHeard = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Questions that may be answered from memory. These are the settings that the radio reports by
+    /// itself, going by Yaesu's CAT manual. Left out are SS, because the radio doesn't report a new
+    /// scope mode, and EX, because setting one menu item can change another without a report.
+    /// </summary>
+    private static readonly HashSet<string> _reported =
+    [
+        "AC", "AG", "AN", "AO", "AV", "BC", "BI", "BP", "CF", "CN", "CO", "CS", "CT", "FA", "FB", "FN", "FR", "FT", "GT", "ID",
+        "IF", "IS", "KP", "KR", "KS", "LK", "MD", "MG", "ML", "MS", "NA", "NB", "NL", "NR", "OI", "PA", "PC", "PL", "PR", "RA",
+        "RF", "RG", "RL", "RT", "SD", "SH", "SQ", "ST", "SY", "VD", "VG", "VS", "XT",
+    ];
+
     private readonly ServerSettings _settings;
     private readonly ILogger<CatLink> _logger;
     private volatile RadioStatus _status = RadioStatus.Off;
@@ -41,10 +74,23 @@ internal sealed class CatLink : BackgroundService
     private bool _listening;
     private int _lateAnswers;
     private volatile bool _reportsWanted;
-    private bool _reportsOn;
+    private volatile bool _reportsOn;
+    private readonly Dictionary<string, string> _memory = [];  // guards the next two as well
+    private int _changes;
+    private long _changedAt;
+    private long _heardAt;
+    private long _meterAt;
+    private long _remindedAt;  // 0 while the S-meter reports come
+    private TimeSpan _nextReminder = _meterLimit;
+    private bool _askedAfterReminder;
+    private volatile int _reminders;
+    private volatile string? _reportedMeters;  // both S-meters, as in RM0: three digits each
+    private long _askedAt;
+    private volatile string _lastCommand = "";
+    private volatile string _lastReport = "";
     private int _waiting;
     private double _lastReplyMs;
-    private bool _keyed;
+    private volatile bool _keyed;
     private string _keyedModes = "";
 
     public CatLink(ServerSettings settings, ILogger<CatLink> logger)
@@ -54,6 +100,98 @@ internal sealed class CatLink : BackgroundService
     }
 
     public RadioStatus Status => _status;
+
+    /// <summary>Whether the radio is being left alone, and what was last sent to it, for the dashboard.</summary>
+    public object DescribeTraffic()
+    {
+        return new
+        {
+            quiet = IsSettled,
+            secondsSinceCommand = (int)Stopwatch.GetElapsedTime(Volatile.Read(ref _askedAt)).TotalSeconds,
+            lastCommand = _lastCommand,
+            lastReport = _lastReport,
+            reminders = _reminders,
+        };
+    }
+
+    /// <summary>True when nothing has changed for a while, so that the radio needn't be asked anything.</summary>
+    private bool IsSettled
+    {
+        get
+        {
+            RadioStatus status = _status;
+            if (_settings.CatPolling || !_reportsOn || _keyed || !status.RadioOn || status.Transmitting)
+            {
+                return false;
+            }
+
+            lock (_memory)
+            {
+                return Stopwatch.GetElapsedTime(_changedAt) > _settling;
+            }
+        }
+    }
+
+    /// <summary>Something may have changed at the radio: nothing remembered counts any more.</summary>
+    private void NoteChange()
+    {
+        lock (_memory)
+        {
+            _changes++;
+            _changedAt = Stopwatch.GetTimestamp();
+            _memory.Clear();
+        }
+    }
+
+    private int Changes
+    {
+        get
+        {
+            lock (_memory)
+            {
+                return _changes;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The radio's last answer to a question, if nothing can have changed it since. The answer
+    /// about an S-meter comes from the radio's latest report.
+    /// </summary>
+    private string? Recall(string question)
+    {
+        lock (_memory)
+        {
+            return !IsSettled ? null
+                : _reportedMeters is not string meters ? _memory.GetValueOrDefault(question)
+                : question switch
+                {
+                    "RM0" => "RM0" + meters,
+                    "SM0" => "SM0" + meters[..3],
+                    "SM1" => "SM1" + meters[3..],
+                    _ => _memory.GetValueOrDefault(question),
+                };
+        }
+    }
+
+    /// <summary>The radio has shown by other means that it is on. Its CAT port needn't be asked then.</summary>
+    public void RadioHeard()
+    {
+        Volatile.Write(ref _heardAt, Stopwatch.GetTimestamp());
+    }
+
+    /// <param name="changes">The number of changes before the question was asked.</param>
+    private void Remember(string question, string answer, int changes)
+    {
+        lock (_memory)
+        {
+            if (changes == _changes && question.Length >= 2 && _reported.Contains(question[..2]) && answer.Length > question.Length
+                && answer.StartsWith(question, StringComparison.Ordinal))
+            {
+                _memory[question] = answer;
+            }
+        }
+    }
 
     /// <summary>
     /// Called with each report that the radio sends by itself, in order. It must return at
@@ -88,13 +226,36 @@ internal sealed class CatLink : BackgroundService
                 return;
             }
 
+            if (asks && Recall(command) is string known)
+            {
+                answer(known + ";");
+                return;
+            }
+
+            int changes = Changes;
             try
             {
-                Talk(port, command, asks, reply => answer(reply + ";"), asks ? 2 : 1);
+                Talk(port, command, asks, reply =>
+                {
+                    if (asks)
+                    {
+                        Remember(command, reply, changes);
+                    }
+
+                    answer(reply + ";");
+                }, asks ? 2 : 1);
             }
             catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException)
             {
                 // The program gets no answer, as from a radio that is off.
+            }
+            finally
+            {
+                if (!asks)
+                {
+                    // The radio doesn't report what is set by CAT.
+                    NoteChange();
+                }
             }
         }
     }
@@ -102,10 +263,8 @@ internal sealed class CatLink : BackgroundService
     /// <summary>Returns false when the radio doesn't answer.</summary>
     public bool TryGetFrequency(out long hertz)
     {
-        long value = 0;
-        bool answered = TryUsePort(port => value = ReadNumber(port, "FA"));
-        hertz = value;
-        return answered;
+        hertz = 0;
+        return TryRead("FA", out string value) && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out hertz);
     }
 
     /// <summary>Sets VFO A, then reads it back: the radio sends no reply to a set command.</summary>
@@ -119,7 +278,7 @@ internal sealed class CatLink : BackgroundService
         long actual = 0;
         return TryUsePort(port =>
         {
-            port.Write(string.Create(CultureInfo.InvariantCulture, $"FA{hertz:D9};"));
+            Write(port, string.Create(CultureInfo.InvariantCulture, $"FA{hertz:D9};"));
             actual = ReadNumber(port, "FA");
         }) && actual == hertz;
     }
@@ -127,9 +286,8 @@ internal sealed class CatLink : BackgroundService
     /// <summary>The mode is the radio's own one-character code, as in the MD command.</summary>
     public bool TryGetMode(out char code)
     {
-        char value = '\0';
-        bool answered = TryUsePort(port => value = Query(port, "MD0")[0]);
-        code = value;
+        bool answered = TryRead("MD0", out string value);
+        code = answered ? value[0] : '\0';
         return answered;
     }
 
@@ -143,7 +301,7 @@ internal sealed class CatLink : BackgroundService
         char actual = '\0';
         return TryUsePort(port =>
         {
-            port.Write($"MD0{code};");
+            Write(port, $"MD0{code};");
             actual = Query(port, "MD0")[0];
         }) && actual == code;
     }
@@ -200,15 +358,15 @@ internal sealed class CatLink : BackgroundService
     }
 
     /// <summary>Sends a setting, and once more if reading it back shows that the radio lost it.</summary>
-    private static bool Set(SerialPort port, string command, Func<bool> accepted)
+    private bool Set(SerialPort port, string command, Func<bool> accepted)
     {
-        port.Write(command);
+        Write(port, command);
         if (accepted())
         {
             return true;
         }
 
-        port.Write(command);
+        Write(port, command);
         return accepted();
     }
 
@@ -220,7 +378,7 @@ internal sealed class CatLink : BackgroundService
             bool released = false;
             TryUsePort(port =>
             {
-                port.Write("TX0;");
+                Write(port, "TX0;");
                 released = Query(port, "TX") != "1";
             });
             if (released)
@@ -300,9 +458,9 @@ internal sealed class CatLink : BackgroundService
 
             // The manual asks for dummy data, then the command between one and two seconds
             // later. Holding the port keeps the status polling out of that interval.
-            port.Write("PS1;");
+            Write(port, "PS1;");
             Thread.Sleep(1300);
-            port.Write("PS1;");
+            Write(port, "PS1;");
             problem = null;
         });
         return problem;
@@ -324,7 +482,7 @@ internal sealed class CatLink : BackgroundService
             }
 
             problem = "the radio didn't switch off";
-            port.Write("PS0;");
+            Write(port, "PS0;");
             for (int attempt = 0; attempt < 5 && problem is not null; attempt++)
             {
                 Thread.Sleep(300);
@@ -345,8 +503,8 @@ internal sealed class CatLink : BackgroundService
         TryUsePort(port =>
         {
             bool answered = Answers(port);
-            port.Write("TX0;");
-            port.Write("PS0;");
+            Write(port, "TX0;");
+            Write(port, "PS0;");
             problem = answered ? "the radio is still answering, so it didn't switch off"
                 : "the radio wasn't answering, so the Pi can't tell whether it is off. It sent the command anyway";
             for (int attempt = 0; attempt < 5 && answered && problem is not null; attempt++)
@@ -375,7 +533,32 @@ internal sealed class CatLink : BackgroundService
         }
     }
 
-    private bool TryUsePort(Action<SerialPort> action)
+    private void Write(SerialPort port, string commands)
+    {
+        _lastCommand = commands;
+        Volatile.Write(ref _askedAt, Stopwatch.GetTimestamp());
+        port.Write(commands);
+    }
+
+    /// <summary>Gives what follows the command's name in the radio's answer. Returns false when it doesn't answer.</summary>
+    private bool TryRead(string command, out string value)
+    {
+        string? answer = Recall(command);
+        if (answer is null)
+        {
+            int changes = Changes;
+            if (TryUsePort(port => answer = command + Query(port, command), false) && answer is not null)
+            {
+                Remember(command, answer, changes);
+            }
+        }
+
+        value = answer?[command.Length..] ?? "";
+        return value.Length > 0;
+    }
+
+    /// <param name="mayChange">False if the action only asks the radio something.</param>
+    private bool TryUsePort(Action<SerialPort> action, bool mayChange = true)
     {
         Interlocked.Increment(ref _waiting);
         lock (_portLock)
@@ -394,6 +577,13 @@ internal sealed class CatLink : BackgroundService
             catch (Exception ex) when (ex is TimeoutException or FormatException or IOException or InvalidOperationException)
             {
                 return false;
+            }
+            finally
+            {
+                if (mayChange)
+                {
+                    NoteChange();
+                }
             }
         }
     }
@@ -499,10 +689,12 @@ internal sealed class CatLink : BackgroundService
         Thread listener = new(() => Listen(port)) { IsBackground = true, Name = "CAT listener" };
         listener.Start();
         _reportsOn = false;
+        _reportedMeters = null;
+        NoteChange();
         lock (_portLock)
         {
             // Left keyed by a crash or a lost port: release it before anything else.
-            port.Write("TX0;AI0;");
+            Write(port, "TX0;AI0;");
             _port = port;
         }
 
@@ -515,6 +707,17 @@ internal sealed class CatLink : BackgroundService
                     throw new IOException("the port was lost");
                 }
 
+                if (IsSettled && IsStillReporting(port))
+                {
+                    if (_reportedMeters is string meters)
+                    {
+                        _status = _status with { Meter = int.Parse(meters.AsSpan(0, 3), NumberStyles.None, CultureInfo.InvariantCulture) };
+                    }
+
+                    stop.WaitHandle.WaitOne(100);
+                    continue;
+                }
+
                 // Programs get their turn between these questions.
                 bool wasOn = _status.RadioOn;
 
@@ -524,12 +727,13 @@ internal sealed class CatLink : BackgroundService
                 if (_status.RadioOn != wasOn)
                 {
                     _logger.LogInformation("CAT: the radio {Change}", wasOn ? "stopped answering" : "is answering");
+                    NoteChange();
                 }
 
                 ApplyReports(port);
 
                 // Its reports already tell programs what changes, so leave it more time for them.
-                stop.WaitHandle.WaitOne(_reportsOn ? 250 : 100);
+                stop.WaitHandle.WaitOne(_reportsWanted ? 250 : 100);
             }
         }
         finally
@@ -546,7 +750,7 @@ internal sealed class CatLink : BackgroundService
                 {
                     try
                     {
-                        port.Write("AI0;");
+                        Write(port, "AI0;");
                     }
                     catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException)
                     {
@@ -554,6 +758,63 @@ internal sealed class CatLink : BackgroundService
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Watches that the S-meter reports keep coming, and tells the radio to report if they don't.
+    /// Returns false when it has to be asked for its status, because it may have been switched off,
+    /// or because changes may have gone unreported.
+    /// </summary>
+    private bool IsStillReporting(SerialPort port)
+    {
+        if (Stopwatch.GetElapsedTime(Volatile.Read(ref _meterAt)) < _meterLimit)
+        {
+            if (_remindedAt == 0)
+            {
+                return true;
+            }
+
+            _logger.LogInformation("CAT: the S-meter reports are back");
+            _remindedAt = 0;
+            _nextReminder = _meterLimit;
+            NoteChange();
+            return false;
+        }
+
+        bool isHeard = Stopwatch.GetElapsedTime(Volatile.Read(ref _heardAt)) < _meterLimit;
+        if (_remindedAt == 0 || Stopwatch.GetElapsedTime(_remindedAt) > _nextReminder)
+        {
+            _reminders++;
+            _logger.LogInformation("CAT: no S-meter reports, so the radio is told again to report (time {Count})", _reminders);
+            lock (_portLock)
+            {
+                Write(port, "AI1;");
+            }
+
+            TimeSpan longest = isHeard ? _reminderWaitWhileHeard : _reminderWait;
+            _nextReminder = _nextReminder * 2 < longest ? _nextReminder * 2 : longest;
+            _remindedAt = Stopwatch.GetTimestamp();
+            _askedAfterReminder = false;
+            return true;
+        }
+
+        if (isHeard || _askedAfterReminder || Stopwatch.GetElapsedTime(_remindedAt) < _reminderLimit)
+        {
+            return true;
+        }
+
+        _askedAfterReminder = true;
+        try
+        {
+            _ = Query(port, "AI");
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeoutException or FormatException)
+        {
+            // The polling finds out whether it is off.
+            NoteChange();
+            return false;
         }
     }
 
@@ -671,7 +932,7 @@ internal sealed class CatLink : BackgroundService
         try
         {
             SkipLateAnswers();
-            port.Write(command == "ID" ? "ID;" : command + ";ID;");
+            Write(port, command == "ID" ? "ID;" : command + ";ID;");
             lock (_inbox)
             {
                 // Not just the newest message: a report may follow the ID at once.
@@ -718,7 +979,7 @@ internal sealed class CatLink : BackgroundService
                     }
                     else if (i != end)
                     {
-                        Reported?.Invoke(_inbox[i] + ";");
+                        Report(_inbox[i]);
                     }
                 }
             }
@@ -750,7 +1011,7 @@ internal sealed class CatLink : BackgroundService
             _lateAnswers = 0;
             foreach (string message in _inbox.Where(message => message.Length > 2 && !message.StartsWith("ID", StringComparison.Ordinal)))
             {
-                Reported?.Invoke(message + ";");
+                Report(message);
             }
 
             _inbox.Clear();
@@ -796,8 +1057,28 @@ internal sealed class CatLink : BackgroundService
         }
     }
 
+    /// <summary>Takes note of what the radio reports by itself, and passes it on.</summary>
+    private void Report(string message)
+    {
+        // The S-meter goes up and down all the time, and changes nothing else.
+        bool isMeter = message.StartsWith("RM", StringComparison.Ordinal);
+        if (!isMeter)
+        {
+            _lastReport = message;
+            NoteChange();
+        }
+        else if (message.Length == 9 && message.StartsWith("RM0", StringComparison.Ordinal) && message.Skip(3).All(char.IsAsciiDigit))
+        {
+            _reportedMeters = message[3..];
+            Volatile.Write(ref _meterAt, Stopwatch.GetTimestamp());
+        }
+
+        Reported?.Invoke(message + ";");
+    }
+
     private void Deliver(string message)
     {
+        RadioHeard();
         lock (_inbox)
         {
             if (_listening)
@@ -808,25 +1089,31 @@ internal sealed class CatLink : BackgroundService
             }
             else if (message.Length > 2 && !message.StartsWith("ID", StringComparison.Ordinal))
             {
-                Reported?.Invoke(message + ";");
+                Report(message);
             }
         }
     }
 
-    /// <summary>Switches the radio's reports on while a program wants them. The radio forgets this when it is switched off.</summary>
+    /// <summary>
+    /// Switches the radio's reports on, if a program wants them or if they take the place of polling.
+    /// The radio forgets this when it is switched off.
+    /// </summary>
     private void ApplyReports(SerialPort port)
     {
         if (!_status.RadioOn)
         {
             _reportsOn = false;
         }
-        else if (_reportsOn != _reportsWanted)
+        else if (_reportsOn != (_reportsWanted || !_settings.CatPolling))
         {
-            bool wanted = _reportsWanted;
+            bool wanted = !_reportsOn;
             try
             {
                 string value = wanted ? "1" : "0";
                 _reportsOn = Set(port, $"AI{value};", () => Query(port, "AI") == value) == wanted;
+                Volatile.Write(ref _meterAt, Stopwatch.GetTimestamp());
+                _remindedAt = 0;
+                _nextReminder = _meterLimit;
             }
             catch (Exception ex) when (ex is TimeoutException or FormatException)
             {

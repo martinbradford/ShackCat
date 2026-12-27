@@ -40,7 +40,7 @@ def commands_after(action):
     action()
     with open(FOLDER + '/commands.log') as f:
         f.seek(before)
-        return [c for c in f.read().splitlines() if c not in ('FA', 'FB', 'MD0', 'SM0', 'TX', 'PC', 'ID', 'RM4', 'RM5', 'RM6')]
+        return [c for c in f.read().splitlines() if c not in ('FA', 'FB', 'MD0', 'SM0', 'TX', 'PC', 'ID', 'RM4', 'RM5', 'RM6', 'AI')]
 
 
 def wait_for_power(on):
@@ -104,7 +104,7 @@ def radio_ai():
 
 
 control('AG0=070')
-check('no reports unless asked for', cat.hear() == '' and other.hear() == '' and radio_ai() == 'AI0')
+check('no reports unless asked for', cat.hear() == '' and other.hear() == '' and radio_ai() == ('AI0' if POLLING else 'AI1'))
 check('asks for reports', cat.ask('AI1;') == '' and cat.ask('AI;') == 'AI1;' and other.ask('AI;') == 'AI0;')
 time.sleep(.3)
 control('AG0=071')
@@ -139,7 +139,7 @@ control('AG0=060')
 check('each program switches its own off', other.hear() == '' and cat.hear(.2) == 'AG0060;')
 cat.close()
 time.sleep(.5)
-check('the radio stops when nobody wants them', radio_ai() == 'AI0')
+check('the radio stops when nobody wants them, unless the Pi does', radio_ai() == ('AI0' if POLLING else 'AI1'))
 cat = RawCat()
 watcher = RawCat()  # keeps the radio reporting during everything below
 watcher.ask('AI1;')

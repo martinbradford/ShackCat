@@ -53,6 +53,7 @@ input { font: inherit; width: 100%; padding: .5rem; margin-top: .2rem; border-ra
     <p id="radio">Connecting…</p>
     <p class="soft">VFO B <span id="vfoB">--</span></p>
     <div id="meters"></div>
+    <p class="soft" id="traffic"></p>
     <div class="row"><button id="power" disabled>Radio off</button><button id="forceOff">Force radio off</button><span id="powerNote" class="soft" role="status"></span></div>
   </section>
   <section id="tx" aria-labelledby="h-tx">
@@ -232,6 +233,12 @@ function showStatus(s) {
   if (!switching) { $('power').textContent = radioOn ? 'Radio off' : 'Radio on'; $('power').disabled = r.transmitting; }
   else if (radioOn === switching.on) { switching = null; $('powerNote').textContent = ''; }
   setMeters(r.meters ? [['Power', r.meters.power], ['ALC', r.meters.alc], ['SWR', r.meters.swr]] : [['Signal', r.meter]]);
+
+  // For seeing whether the radio's own screen saver gets a chance.
+  const since = s.cat.secondsSinceCommand;
+  $('traffic').textContent = !r.radioOn ? '' : since < 3 ? `Asking the radio (${s.cat.lastCommand})`
+    : `Radio left alone for ${since < 120 ? since + ' s' : Math.floor(since / 60) + ' min'}; last command ${s.cat.lastCommand}`
+      + (s.cat.reminders ? `. Told again to report ${s.cat.reminders} times` : '');
 
   const on = t.keyed || r.transmitting;
   $('tx').className = on ? 'on' : '';

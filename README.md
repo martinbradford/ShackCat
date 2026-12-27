@@ -68,6 +68,7 @@ All paths in the repository are relative. Anything that differs between machines
 |----------|---------|---------|
 | `SHACKCAT_CAT_PORT` | (none) | Serial device for CAT, e.g. `/dev/ttyUSB0` |
 | `SHACKCAT_CAT_BAUD` | `38400` | CAT baud rate |
+| `SHACKCAT_CAT_POLLING` | `0` | `1` asks the radio for its status several times a second, even when nothing changes. Otherwise the server relies on the radio's own reports, so that the radio's screen saver can start |
 | `SHACKCAT_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
 | `SHACKCAT_PICO_PORT` | (none) | Serial device for the Pico 2W link. Best its name under `/dev/serial/by-id/`. See [docs/spectrum.md](docs/spectrum.md) |
 | `SHACKCAT_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |

@@ -5,6 +5,7 @@
 # export PICO_BOARD=pico          # Pico 1 (RP2040); default is pico2_w
 export SHACKCAT_CAT_PORT=/dev/ttyUSB0
 export SHACKCAT_CAT_BAUD=38400
+export SHACKCAT_CAT_POLLING=0            # 1: ask the radio for its status all the time
 export SHACKCAT_AUDIO_DEVICE=hw:1,0
 # The name under /dev/serial/by-id stays the same when the Pico is plugged in again.
 export SHACKCAT_PICO_PORT=/dev/serial/by-id/usb-Raspberry_Pi_Pico_<serial number>-if00
