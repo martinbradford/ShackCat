@@ -1,4 +1,4 @@
-namespace ShackCat.Protocol;
+namespace ShackCat.Audio;
 
 /// <summary>
 /// A snapshot of how the buffer is doing. Times are in milliseconds. NeededMs is the smallest

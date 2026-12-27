@@ -1,4 +1,4 @@
-namespace ShackCat.Protocol;
+namespace ShackCat.Audio;
 
 /// <summary>
 /// How a UDP link is doing. <paramref name="Lost"/> packets never arrived. Most are

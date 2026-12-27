@@ -1,8 +1,8 @@
 using System.Globalization;
 
-namespace ShackCat.Client;
+namespace ShackCat.Audio;
 
-internal enum PauseSource
+public enum PauseSource
 {
     Network,
     SoundCard,
@@ -16,7 +16,7 @@ internal enum PauseSource
 /// card's requests, with the time of each. Shows which side is causing gaps. If the program
 /// itself was held up at the same moment, the network isn't to blame.
 /// </summary>
-internal sealed class PauseLog
+public sealed class PauseLog
 {
     private const double MinimumMs = 40;
     private const int Remembered = 50;

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ShackCat.Protocol;
+namespace ShackCat.Audio;
 
 /// <summary>Which of the stereo channels a link carries.</summary>
 public enum PacketChannels

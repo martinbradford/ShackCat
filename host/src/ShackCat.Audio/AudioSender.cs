@@ -5,9 +5,8 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
-using ShackCat.Protocol;
 
-namespace ShackCat.Client;
+namespace ShackCat.Audio;
 
 /// <summary>
 /// Sends transmit audio to the Pi. The Pi decides whether any of it reaches the radio, and
@@ -15,7 +14,7 @@ namespace ShackCat.Client;
 /// until a program plays into them, so silence fills in: otherwise the Pi would refuse to
 /// transmit for want of audio, and the program would wait for the transmitter before playing.
 /// </summary>
-internal sealed class AudioSender
+public sealed class AudioSender
 {
     private const int HeaderBytes = 4;
 
@@ -113,7 +112,7 @@ internal sealed class AudioSender
                 {
                     HttpStatusCode.Locked => "Transmit is locked on the Pi",
                     HttpStatusCode.Forbidden => "The Pi's dashboard has set this computer to receive only",
-                    HttpStatusCode.Conflict => "Another computer is sending transmit audio",
+                    HttpStatusCode.Conflict => "Another program or computer is already sending transmit audio",
                     _ => ex is OperationCanceledException ? "The Pi isn't accepting audio, retrying" : $"{ex.Message} Retrying",
                 };
             }

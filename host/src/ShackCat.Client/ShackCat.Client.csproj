@@ -10,7 +10,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\ShackCat.Protocol\ShackCat.Protocol.csproj" />
+    <ProjectReference Include="..\ShackCat.Audio\ShackCat.Audio.csproj" />
     <ProjectReference Include="..\ShackCat.Spectrum\ShackCat.Spectrum.csproj" />
   </ItemGroup>
   <ItemGroup>

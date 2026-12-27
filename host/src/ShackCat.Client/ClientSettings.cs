@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using ShackCat.Protocol;
+using ShackCat.Audio;
 using ShackCat.Spectrum;
 
 namespace ShackCat.Client;

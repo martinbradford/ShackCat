@@ -4,12 +4,11 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
-using ShackCat.Protocol;
 
-namespace ShackCat.Client;
+namespace ShackCat.Audio;
 
 /// <summary>The two ways audio can travel between the Pi and this PC.</summary>
-internal enum AudioLink
+public enum AudioLink
 {
     Tcp,
     Udp,

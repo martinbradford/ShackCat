@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using ShackCat.Protocol;
+using ShackCat.Audio;
 
 namespace ShackCat.Client;
 

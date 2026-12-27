@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using ShackCat.Audio;
 using ShackCat.Spectrum;
 
 namespace ShackCat.Client;

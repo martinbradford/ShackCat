@@ -4,7 +4,7 @@ using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Channels;
-using ShackCat.Protocol;
+using ShackCat.Audio;
 
 namespace ShackCat.Server;
 

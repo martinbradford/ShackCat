@@ -23,6 +23,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, [docs/lessons-learned.md](d
 firmware/pico2w/        Pico 2W firmware (CMake, Pico SDK)
 host/                   .NET solution for the Pi 4B
   ShackCat.slnx
+  src/ShackCat.Audio     Audio library that other C# programs can use (BSD licence)
   src/ShackCat.Protocol  SCU-LAN10-compatible protocol library
   src/ShackCat.Client    Windows audio client
   src/ShackCat.Spectrum  Spectrum library that other C# programs can use (BSD licence)
@@ -120,7 +121,7 @@ All paths in the repository are relative. Anything that differs between machines
 
 ## Licence
 
-ShackCat is free software under the GNU General Public License v3.0; see [LICENSE](LICENSE). This matches the licence of the ESP32 firmware it builds on. The Pico firmware files that hold code from it are under version 3 only. The spectrum library, `host/src/ShackCat.Spectrum`, is instead under the [BSD 3-Clause licence](host/src/ShackCat.Spectrum/LICENSE), so that other programs can include it.
+ShackCat is free software under the GNU General Public License v3.0; see [LICENSE](LICENSE). This matches the licence of the ESP32 firmware it builds on. The Pico firmware files that hold code from it are under version 3 only. The spectrum and audio libraries, `host/src/ShackCat.Spectrum` and `host/src/ShackCat.Audio`, are instead under the [BSD 3-Clause licence](host/src/ShackCat.Spectrum/LICENSE), so that other programs can include them.
 
 ## Acknowledgements
 

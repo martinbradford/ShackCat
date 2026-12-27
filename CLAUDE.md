@@ -9,8 +9,9 @@ ShackCat: a home-grown replacement for the Yaesu SCU-LAN10 network interface for
 - `host`: Pi 4B software, **C# / .NET 10**, solution `host/ShackCat.slnx`.
   - `ShackCat.Protocol`: SCU-LAN10 protocol library. Keep it **free of I/O** (no sockets, serial, audio, files) so it can be unit-tested on Windows.
   - `ShackCat.Spectrum`: library for reading and picturing the spectrum feed, for our client and for 101Cats (Avalonia). **BSD-3-Clause**, unlike the rest: no code from Colin's GPL work, no references to our other projects, no packages, no UI, nothing Windows-only. Targets net8.0.
+  - `ShackCat.Audio`: library that carries the audio over the network (buffer, packets, `AudioReceiver`, `AudioSender`), for the server, our client and 101Cats. **BSD-3-Clause**, with the same restrictions as `ShackCat.Spectrum`; .NET 10. 101Cats holds a copy: change it here first, then copy it there.
   - `ShackCat.Server`: the executable; owns all hardware and network I/O.
-  - `ShackCat.Client`: Windows audio client (WinForms). Keep `AudioReceiver` and `AudioSender` free of Windows-only code so they can be tested on the Pi.
+  - `ShackCat.Client`: Windows audio client (WinForms).
 - `docs`: protocol, ACC spectrum, CAT and audio notes; `ROADMAP.md` tracks progress.
 - `tools`: helper scripts and env templates.
 - `third_party/tapo-csharp`: git submodule (TapoCSharp, MIT) for the PSU's Tapo smart socket. Leave its code as it is; changes belong in its own repository. Our style rules are switched off for `third_party`.
@@ -24,7 +25,7 @@ ShackCat: a home-grown replacement for the Yaesu SCU-LAN10 network interface for
 
 ## Prior work: ACC spectrum decoding
 
-The primary source for the ACC spectrum interface is Colin MM5AGM's **Yaesu_ACC_Spectrum** (https://github.com/mm5agm/Yaesu_ACC_Spectrum): a working ESP32-S3 implementation, with the frame layout in its `docs/protocol.md` and oscilloscope traces of every ACC line in `docs/scope-traces.md`. Port from that work rather than re-deriving it, and credit it. Licences: firmware and viewer GPL-3.0; the .NET `YaesuAccScope` library (NuGet) LGPL-3.0. ShackCat is GPL-3.0 (see `LICENSE`; `ShackCat.Spectrum` is the exception), so porting that code is allowed: keep the original copyright notices and name the source file in the header of anything ported.
+The primary source for the ACC spectrum interface is Colin MM5AGM's **Yaesu_ACC_Spectrum** (https://github.com/mm5agm/Yaesu_ACC_Spectrum): a working ESP32-S3 implementation, with the frame layout in its `docs/protocol.md` and oscilloscope traces of every ACC line in `docs/scope-traces.md`. Port from that work rather than re-deriving it, and credit it. Licences: firmware and viewer GPL-3.0; the .NET `YaesuAccScope` library (NuGet) LGPL-3.0. ShackCat is GPL-3.0 (see `LICENSE`; `ShackCat.Spectrum` and `ShackCat.Audio` are the exceptions), so porting that code is allowed: keep the original copyright notices and name the source file in the header of anything ported.
 
 ## Rules
 

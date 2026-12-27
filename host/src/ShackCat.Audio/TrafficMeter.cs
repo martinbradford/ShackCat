@@ -1,9 +1,9 @@
 using System.Diagnostics;
 
-namespace ShackCat.Client;
+namespace ShackCat.Audio;
 
 /// <summary>Measures how much of the network one audio stream uses, in one direction.</summary>
-internal sealed class TrafficMeter
+public sealed class TrafficMeter
 {
     /// <summary>The IP and UDP headers around each packet.</summary>
     public const int UdpOverhead = 28;

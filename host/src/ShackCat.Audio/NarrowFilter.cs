@@ -1,4 +1,4 @@
-namespace ShackCat.Protocol;
+namespace ShackCat.Audio;
 
 /// <summary>
 /// The low-pass filter for the narrow format, used before dropping to 12 kHz and again when

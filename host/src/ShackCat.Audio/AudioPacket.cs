@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
-namespace ShackCat.Protocol;
+namespace ShackCat.Audio;
 
 public enum PacketKind : byte
 {

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ShackCat.Protocol;
+namespace ShackCat.Audio;
 
 /// <summary>How audio travels over the network. Both ends always handle 48 kHz.</summary>
 public enum AudioFormat

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.Wave;
-using ShackCat.Protocol;
+using ShackCat.Audio;
 
 namespace ShackCat.Client;
 

@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using ShackCat.Protocol;
+using ShackCat.Audio;
 
 namespace ShackCat.Server;
 

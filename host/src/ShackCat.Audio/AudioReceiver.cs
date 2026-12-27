@@ -4,12 +4,11 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
-using ShackCat.Protocol;
 
-namespace ShackCat.Client;
+namespace ShackCat.Audio;
 
 /// <summary>Receives audio blocks from the Pi into the buffer, reconnecting when the link drops.</summary>
-internal sealed class AudioReceiver
+public sealed class AudioReceiver
 {
     private const int HeaderBytes = 4;
     private static readonly TimeSpan _silenceLimit = TimeSpan.FromSeconds(3);
