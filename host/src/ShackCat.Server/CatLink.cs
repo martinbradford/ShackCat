@@ -41,14 +41,20 @@ internal sealed class CatLink : BackgroundService
     // How long to go on polling after a change. The radio can take about a second over one.
     private static readonly TimeSpan _settling = TimeSpan.FromSeconds(2);
 
-    // The radio reports its S-meter several times a second. Without that for this long, it is told
-    // again to report, as 101Cats does, in case something has switched its reports off.
-    private static readonly TimeSpan _meterLimit = TimeSpan.FromSeconds(2);
+    // The radio reports its S-meter several times a second. Without any report for this long, it is
+    // told again to report, as 101Cats does, in case something has switched its reports off. That
+    // starts the screen saver's time again, and a gap of 2 s was seen after 5 idle minutes on
+    // 2026-12-27, so it waits much longer while the spectrum shows that the radio is still on.
+    private static readonly TimeSpan _reportLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _reportLimitWhileHeard = TimeSpan.FromMinutes(1);
+
+    // The spectrum comes 25 times a second, so without it for this long the radio may be off.
+    private static readonly TimeSpan _heardLimit = TimeSpan.FromSeconds(2);
 
     // How long it then has to show that it is on.
     private static readonly TimeSpan _reminderLimit = TimeSpan.FromSeconds(1);
 
-    // If that brings no S-meter, the wait before the next time doubles, up to one of these. The
+    // If that brings no report, the wait before the next time doubles, up to one of these. The
     // longer one is for when the spectrum shows that the radio is on.
     private static readonly TimeSpan _reminderWait = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan _reminderWaitWhileHeard = TimeSpan.FromHours(1);
@@ -79,9 +85,11 @@ internal sealed class CatLink : BackgroundService
     private int _changes;
     private long _changedAt;
     private long _heardAt;
-    private long _meterAt;
-    private long _remindedAt;  // 0 while the S-meter reports come
-    private TimeSpan _nextReminder = _meterLimit;
+    private long _reportAt;
+    private long _longestGap;  // between two reports at rest, in stopwatch ticks
+    private long _remindedAt;  // 0 while the reports come
+    private long _lastReminderAt;
+    private TimeSpan _nextReminder;
     private bool _askedAfterReminder;
     private volatile int _reminders;
     private volatile string? _reportedMeters;  // both S-meters, as in RM0: three digits each
@@ -111,6 +119,9 @@ internal sealed class CatLink : BackgroundService
             lastCommand = _lastCommand,
             lastReport = _lastReport,
             reminders = _reminders,
+            secondsSinceReminder = _reminders == 0 ? (int?)null
+                : (int)Stopwatch.GetElapsedTime(Volatile.Read(ref _lastReminderAt)).TotalSeconds,
+            longestReportGapMs = (int)Stopwatch.GetElapsedTime(0, Volatile.Read(ref _longestGap)).TotalMilliseconds,
         };
     }
 
@@ -762,31 +773,38 @@ internal sealed class CatLink : BackgroundService
     }
 
     /// <summary>
-    /// Watches that the S-meter reports keep coming, and tells the radio to report if they don't.
+    /// Watches that the radio's reports keep coming, and tells the radio to report if they don't.
     /// Returns false when it has to be asked for its status, because it may have been switched off,
     /// or because changes may have gone unreported.
     /// </summary>
     private bool IsStillReporting(SerialPort port)
     {
-        if (Stopwatch.GetElapsedTime(Volatile.Read(ref _meterAt)) < _meterLimit)
+        long reportAt = Volatile.Read(ref _reportAt);
+        if (_remindedAt != 0 && reportAt > _remindedAt)
         {
-            if (_remindedAt == 0)
-            {
-                return true;
-            }
-
-            _logger.LogInformation("CAT: the S-meter reports are back");
+            _logger.LogInformation("CAT: the radio's reports are back");
             _remindedAt = 0;
-            _nextReminder = _meterLimit;
             NoteChange();
             return false;
         }
 
-        bool isHeard = Stopwatch.GetElapsedTime(Volatile.Read(ref _heardAt)) < _meterLimit;
+        bool isHeard = Stopwatch.GetElapsedTime(Volatile.Read(ref _heardAt)) < _heardLimit;
+        TimeSpan limit = isHeard ? _reportLimitWhileHeard : _reportLimit;
+        if (_remindedAt == 0)
+        {
+            if (Stopwatch.GetElapsedTime(reportAt) < limit)
+            {
+                return true;
+            }
+
+            _nextReminder = limit;
+        }
+
         if (_remindedAt == 0 || Stopwatch.GetElapsedTime(_remindedAt) > _nextReminder)
         {
             _reminders++;
-            _logger.LogInformation("CAT: no S-meter reports, so the radio is told again to report (time {Count})", _reminders);
+            Volatile.Write(ref _lastReminderAt, Stopwatch.GetTimestamp());
+            _logger.LogInformation("CAT: no reports, so the radio is told again to report (time {Count})", _reminders);
             lock (_portLock)
             {
                 Write(port, "AI1;");
@@ -1060,6 +1078,15 @@ internal sealed class CatLink : BackgroundService
     /// <summary>Takes note of what the radio reports by itself, and passes it on.</summary>
     private void Report(string message)
     {
+        long now = Stopwatch.GetTimestamp();
+        long gap = now - Volatile.Read(ref _reportAt);
+        if (gap > Volatile.Read(ref _longestGap) && IsSettled)
+        {
+            Volatile.Write(ref _longestGap, gap);
+        }
+
+        Volatile.Write(ref _reportAt, now);
+
         // The S-meter goes up and down all the time, and changes nothing else.
         bool isMeter = message.StartsWith("RM", StringComparison.Ordinal);
         if (!isMeter)
@@ -1070,7 +1097,6 @@ internal sealed class CatLink : BackgroundService
         else if (message.Length == 9 && message.StartsWith("RM0", StringComparison.Ordinal) && message.Skip(3).All(char.IsAsciiDigit))
         {
             _reportedMeters = message[3..];
-            Volatile.Write(ref _meterAt, Stopwatch.GetTimestamp());
         }
 
         Reported?.Invoke(message + ";");
@@ -1111,9 +1137,8 @@ internal sealed class CatLink : BackgroundService
             {
                 string value = wanted ? "1" : "0";
                 _reportsOn = Set(port, $"AI{value};", () => Query(port, "AI") == value) == wanted;
-                Volatile.Write(ref _meterAt, Stopwatch.GetTimestamp());
+                Volatile.Write(ref _reportAt, Stopwatch.GetTimestamp());
                 _remindedAt = 0;
-                _nextReminder = _meterLimit;
             }
             catch (Exception ex) when (ex is TimeoutException or FormatException)
             {
