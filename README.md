@@ -19,7 +19,7 @@ ShackCat puts a Yaesu FTdx101D on your network. It is a homebrew alternative to 
 | Yaesu's own SCU-LAN10 software | **Doesn't work with ShackCat.** Its protocol isn't supported |
 | Voice and CW | Not proven on the air. ShackCat can't send Morse yet |
 
-**Radios:** it has been tested only on an FTdx101D. The FTdx101MP sends its spectrum in the same form, but nobody has tried ShackCat on one. Other radios aren't supported. If you have one of these and would like to try, there is a page for each:
+**Radios:** it has been tested only on an FTdx101D. The FTdx101MP sends its spectrum in the same form, but nobody has tried ShackCat on one. Other radios aren't supported. **ShackCat refuses to transmit with any radio but an FTdx101D**, because its [transmit checks](docs/transmit.md#other-radios) haven't been tried on any other. If you have one of these and would like to try, there is a page for each:
 
 - **[FTDX10](docs/ftdx10.md):** receiving should need few changes. Transmitting isn't ready.
 - **[FT-710](docs/ft-710.md):** looks possible, without a Pico, but needs new code.

@@ -19,6 +19,7 @@ A release (`TX0;` or `T 0`) counts from any CAT connection of the computer that 
 
 Keying is refused unless:
 
+- the radio is an FTdx101D: it answers `ID;` with `ID0681;`. See [Other radios](#other-radios)
 - transmit is unlocked: from the [dashboard](dashboard.md), or with `SHACKCAT_TX_ENABLE=1` at each start
 - the dashboard hasn't limited that computer to receive only
 - live transmit audio is arriving, from the same computer that asks to key
@@ -61,6 +62,17 @@ All were right on the radio on 2026-12-16. Transmitting has been tried on it onl
 - AM and FM send a carrier even when there is no sound.
 - Changing mode during a transmission still stops it.
 - The client must be sending transmit audio in every mode, even CW: the Pi uses it to know that the link is alive.
+
+## Other radios
+
+The checks on this page were written for the FTdx101D and tried on no other radio. On another model a menu number can be a different setting, so a check could pass when it shouldn't. The Pi therefore asks the radio for its `ID` each time before it keys, and refuses unless the answer is `0681`. The reason appears on the dashboard and in the log, with the ID that it got. Unlocking transmit doesn't change this, and there is no setting for it.
+
+On any other radio, including the FTdx101MP:
+
+- receiving, tuning, the spectrum and reading by CAT aren't affected by this check
+- a program can't change menu settings (`EX`) through the Pi, because the Pi knows only which of the FTdx101D's could key the radio or switch off its transmit time-out timer. It can still read them
+
+To add a radio, check every menu number in `CatLink.WhyNotInMode` and `CatCommand` against its CAT manual, and try every rule on this page on the radio, into a dummy load. Only then let `CatLink.WhyNotThisRadio` accept its ID.
 
 ## Tests on the radio
 

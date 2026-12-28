@@ -12,7 +12,7 @@ ShackCat: a home-grown replacement for the Yaesu SCU-LAN10 network interface for
   - `ShackCat.Server`: the executable; owns all hardware and network I/O.
   - `ShackCat.Client`: Windows audio client (WinForms). Keep `AudioReceiver` and `AudioSender` free of Windows-only code so they can be tested on the Pi.
 - `docs`: protocol, ACC spectrum, CAT and audio notes; `ROADMAP.md` tracks progress.
-- `docs/ftdx10.md` and `docs/ft-710.md`: read the one that fits first if the radio is an FTDX10 or an FT-710. Neither is supported yet, and the transmit checks don't protect them.
+- `docs/ftdx10.md` and `docs/ft-710.md`: read the one that fits first if the radio is an FTDX10 or an FT-710. Neither is supported yet, and the server refuses to transmit with them. Don't let it accept another radio's ID until its transmit checks have been written and tried on that radio ([transmit.md](docs/transmit.md#other-radios)).
 - `tools`: helper scripts and env templates.
 - `third_party/tapo-csharp`: git submodule (TapoCSharp, MIT) for the PSU's Tapo smart socket. Leave its code as it is; changes belong in its own repository. Our style rules are switched off for `third_party`.
 
