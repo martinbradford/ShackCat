@@ -19,6 +19,10 @@ public enum PauseSource
 public sealed class PauseLog
 {
     private const double MinimumMs = 40;
+
+    // Audio that stays away this long is a lost connection, and a program that stands still this
+    // long was asleep with its computer. Neither says anything about gaps.
+    private const double MaximumMs = 10_000;
     private const int Remembered = 50;
 
     private readonly Lock _lock = new();
@@ -28,6 +32,11 @@ public sealed class PauseLog
     public void Add(PauseSource source, TimeSpan length)
     {
         double milliseconds = length.TotalMilliseconds;
+        if (milliseconds >= MaximumMs)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             _longestMs[(int)source] = Math.Max(_longestMs[(int)source], milliseconds);

@@ -44,6 +44,10 @@ public sealed class AudioReceiver
     }
 
     public string State => _state;
+
+    /// <summary>True while audio is arriving.</summary>
+    public bool IsConnected => _state.StartsWith("Connected", StringComparison.Ordinal);
+
     public TrafficMeter Traffic { get; } = new();
 
     /// <summary>
