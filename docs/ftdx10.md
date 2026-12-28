@@ -1,10 +1,10 @@
 # Using ShackCat with an FTDX10
 
-**Nobody has tried ShackCat on an FTDX10 yet, but receiving should need few changes.** The FTDX10 sends its spectrum out of the same ACC socket as the FTdx101D, in nearly the same form, and speaks nearly the same CAT. Transmitting needs more work, because its menu numbers are different.
+**Nobody has tried ShackCat on an FTDX10 yet, but receiving should need few changes.** The FTDX10 sends its spectrum out of the same ACC socket as the FTdx101D, in nearly the same form, and speaks nearly the same CAT. ShackCat won't transmit with one yet, because its menu numbers are different.
 
 If you have one and would like to try, please [tell us how it goes](https://github.com/martinbradford/ShackCat/issues), whether it works or not. Martin, who wrote ShackCat, has only an FTdx101D.
 
-> **Keep transmit locked.** ShackCat's transmit checks are written for the FTdx101D's menu, and don't protect an FTDX10. Leave the dashboard's transmit lock on, and leave `SHACKCAT_TX_ENABLE` unset. See [Transmit](#transmit).
+> **ShackCat won't transmit with an FTDX10.** Since 2026-12-28 the server asks the radio for its `ID` before it keys, and refuses unless it is an FTdx101D. A server installed before that date doesn't have this check: update it first. Leave the dashboard's transmit lock on too. See [Transmit](#transmit).
 
 ## What to expect
 
@@ -15,7 +15,7 @@ If you have one and would like to try, please [tell us how it goes](https://gith
 | Audio spectrum | Should work | The same recordings |
 | CAT and receive audio over USB | Should work | Yaesu's manual lists the commands that ShackCat needs. Not tried |
 | Sub receiver | There isn't one | Choose **Main** in the client and on the web page. **Sub** stays empty |
-| Transmit | **Not ready** | The menu numbers differ |
+| Transmit | **Refused** | The menu numbers differ, so ShackCat's checks wouldn't protect the radio |
 
 ## Trying it on receive
 
@@ -57,7 +57,9 @@ Before it keys the radio, ShackCat reads the menu to make sure that the sound wi
 
 The values are the same: MOD SOURCE must be 1 (REAR), and REAR SELECT must be 1 (USB). The resets are in group 05 on both.
 
-With the numbers as they are now, an FTDX10 would be refused in SSB, AM and DATA, and so in WSJT-X. In FM it could be keyed without a check that the sound comes from USB. CW, RTTY and PSK have no menu check on any radio. A program could also switch off the FTDX10's transmit time-out timer, which ShackCat doesn't let it do on an FTdx101D.
+So ShackCat refuses to key an FTDX10 in any mode, and refuses every menu setting (`EX`) that a program sends it. Questions still work. See [Other radios](transmit.md#other-radios).
+
+That refusal is all that protects an FTDX10. Without it, and with these numbers unchanged, the radio could be keyed in FM with no check that the sound comes from USB. CW, RTTY and PSK have no menu check on any radio. A program could also switch off the FTDX10's transmit time-out timer.
 
 ### For whoever adds it
 
@@ -68,7 +70,8 @@ This needs an FTDX10, its owner beside it, and a dummy load. Start with [CLAUDE.
 3. Compare the list of commands in `CatCommand.cs` with the manual. Refuse any that aren't in it.
 4. Check which VFO, and so which mode, it transmits on: with split, and with VFO B in use. `ReadTransmitModes` was written for a radio with two receivers. The manual gives `FT` other values for setting than for reading.
 5. Teach the simulated radio in `host/tests/transmit` to be an FTDX10, and run all the transmit tests as both radios.
-6. Then the dummy load: first that it refuses with MOD SOURCE on MIC, then that it always releases.
+6. Only then let `WhyNotThisRadio` (`CatLink.cs`) accept `0761`, in your own copy. Its answer also decides whether programs may change menu settings, so the guards in step 2 must be finished.
+7. Then the dummy load: first that it refuses with MOD SOURCE on MIC, then that it always releases.
 
 ## Sources and credits
 
