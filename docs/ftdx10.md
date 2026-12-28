@@ -10,7 +10,7 @@ If you have one and would like to try, please [tell us how it goes](https://gith
 
 | Part | On an FTDX10 | How we know |
 |---|---|---|
-| Spectrum and waterfall | Should work, with one change for some radios ([below](#the-library-version)) | ShackCat's own code decoded recordings from two FTDX10s, 2026-12-28 |
+| Spectrum and waterfall | Should work | ShackCat's own code decoded recordings from two FTDX10s, 2026-12-28 |
 | Wiring to the ACC socket | The same as the FTdx101D | Eugene YO9VA uses Colin MM5AGM's board, with the same connections. The Pico hasn't been tried |
 | Audio spectrum | Should work | The same recordings |
 | CAT and receive audio over USB | Should work | Yaesu's manual lists the commands that ShackCat needs. Not tried |
@@ -28,9 +28,9 @@ Only Yaesu's own firmware is likely to work. Modified firmware can send differen
 
 ### The library version
 
-ShackCat reads the frames with Colin's `YaesuAccScope` library, version 0.4.1. Some FTDX10s send 8 more bytes than others, and 0.4.1 takes those radios for an FTdx101: the picture then has no frequencies, and an empty Sub appears. Version 0.4.2 cures it.
+ShackCat reads the frames with Colin's `YaesuAccScope` library. **An FTDX10 needs version 0.4.2 or later, which ShackCat has used since 2026-12-28.** Some FTDX10s send 8 more bytes than others, and 0.4.1 took those radios for an FTdx101. If the picture has no frequencies and an empty Sub appears, your server is older: update it and install it again.
 
-To change it, set the version of `YaesuAccScope` to `0.4.2` in `host/src/ShackCat.Server/ShackCat.Server.csproj`, and install the server again. We decoded 22 recordings with each version. With 0.4.1, the 21 from Eugene's radio were right and the one from SP3L's wasn't. With 0.4.2, all 22 were right.
+We decoded 22 recordings with each version. With 0.4.1, the 21 from Eugene's radio were right and the one from SP3L's wasn't. With 0.4.2, all 22 were right.
 
 ## What is different
 

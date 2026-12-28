@@ -10,7 +10,7 @@
     <EmbeddedResource Include="Dashboard.html" LogicalName="Dashboard.html" />
     <EmbeddedResource Include="Spectrum.html" LogicalName="Spectrum.html" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
-    <PackageReference Include="YaesuAccScope" Version="0.4.1" />
+    <PackageReference Include="YaesuAccScope" Version="0.4.2" />
     <ProjectReference Include="..\ShackCat.Protocol\ShackCat.Protocol.csproj" />
     <ProjectReference Include="..\ShackCat.Spectrum\ShackCat.Spectrum.csproj" />
     <!-- A git submodule: after cloning, run git submodule update with init -->
