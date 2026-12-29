@@ -104,6 +104,8 @@ As installed, ShackCat limits transmissions to 5 W and 20 seconds. It also stops
 
 ## Keep it off the internet
 
+**Please protect your self and your network** ShackCat has not been security hardened and should not be directly accessible from any network that is not under your control. A hostile application gaining access to your ShackCat box could then piggy-back through it onto your entire LAN!
+
 **Audio and CAT have no login**, so anyone who can reach the Pi can listen and tune, and can transmit while transmit is unlocked. Never forward its ports on your router. To use it away from home, connect through a VPN.
 
 ## How it fits together
