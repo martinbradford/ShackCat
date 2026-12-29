@@ -13,7 +13,7 @@ namespace ShackCat.Spectrum;
 ///  0  kind, 2                 8  number of points (uint16)
 ///  1  receiver, 0 Main       10  zero (uint16)
 ///     or 1 Sub               12  hertz between points (uint16)
-///  2  attenuator, 0 to 2     14  zero (uint16)
+///  2  display attenuator    14  zero (uint16)
 ///  3  zero                   16  the points, from 0 Hz up, higher for stronger
 ///  4  sequence (uint32)
 /// </code>
@@ -28,7 +28,10 @@ public sealed record AudioSpectrumRow
     /// <summary>The same as in the <see cref="SpectrumRow"/> of the same moment.</summary>
     public required uint Sequence { get; init; }
 
-    /// <summary>The radio's setting, 0 to 2. It has one for both receivers.</summary>
+    /// <summary>
+    /// The attenuator setting of the radio's audio spectrum display, 0 to 2, one for both receivers.
+    /// It isn't the receiver's ATT, and the oscilloscope has its own.
+    /// </summary>
     public required int Attenuator { get; init; }
 
     public required int StepHz { get; init; }
@@ -99,7 +102,7 @@ public sealed record AudioSpectrumRow
 ///  0  kind, 3                 4  sequence (uint32)
 ///  1  receiver, 0 Main        8  number of columns (uint16)
 ///     or 1 Sub               10  zero (6 bytes)
-///  2  attenuator, 0 to 2     16  the columns: highest, then lowest, a byte each
+///  2  display attenuator    16  the columns: highest, then lowest, a byte each
 ///  3  time setting, 0 to 5
 /// </code>
 /// </summary>
@@ -118,7 +121,10 @@ public sealed record OscilloscopeRow
     /// <summary>The same as in the <see cref="SpectrumRow"/> of the same moment.</summary>
     public required uint Sequence { get; init; }
 
-    /// <summary>The radio's setting, 0 to 2. It has one for both receivers.</summary>
+    /// <summary>
+    /// The attenuator setting of the radio's oscilloscope display, 0 to 2, one for both receivers.
+    /// It isn't the receiver's ATT, and the audio spectrum has its own.
+    /// </summary>
     public required int Attenuator { get; init; }
 
     /// <summary>The radio's setting, 0 to 5. It has one for both receivers.</summary>

@@ -198,7 +198,7 @@ An audio spectrum row has 216 bytes:
 |---|---|---|
 | 0 | uint8 | Kind, 2 |
 | 1 | uint8 | 0 Main, 1 Sub |
-| 2 | uint8 | The radio's attenuator for it, 0 to 2, shared by both receivers |
+| 2 | uint8 | The attenuator setting of this display on the radio, 0 to 2, shared by both receivers. It isn't the receiver's ATT |
 | 3 | uint8 | Zero |
 | 4 | uint32 | Sequence, the same as in the spectrum row of the same frame |
 | 8 | uint16 | Number of points, 200 |
@@ -213,12 +213,14 @@ An oscilloscope row has 416 bytes:
 |---|---|---|
 | 0 | uint8 | Kind, 3 |
 | 1 | uint8 | 0 Main, 1 Sub |
-| 2 | uint8 | The radio's attenuator for it, 0 to 2, shared by both receivers |
+| 2 | uint8 | The attenuator setting of this display on the radio, 0 to 2, shared by both receivers. It isn't the receiver's ATT, and it is separate from the audio spectrum's |
 | 3 | uint8 | The radio's time setting, 0 to 5 for 1, 3, 10, 30, 100 and 300 ms, also shared |
 | 4 | uint32 | Sequence, as above |
 | 8 | uint16 | Number of columns, 200 |
 | 10 | 6 bytes | Zero |
 | 16 | bytes | For each column, the highest and then the lowest sample. 128 is no signal |
+
+Checked on the FTdx101D on 2026-12-29: with the receiver's ATT stepped from off to 18 dB and back, byte 2 didn't change in either kind of row, and it read 2 in the audio spectrum and 1 in the oscilloscope at the same time. So it is each display's own level setting, as Colin's library names it (`FftAttenuator`, `OscAttenuator`), not the receiver's attenuator.
 
 In recordings from Colin's radios the audio is in every frame, whatever the radio's screen shows, but it changes only about 20 times a second.
 

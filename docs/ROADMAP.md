@@ -76,7 +76,7 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
 - [x] Spectrum library for C# programs (`ShackCat.Spectrum`), and a spectrum window in the Windows client
 - [x] Audio spectrum and oscilloscope in the feed and the library, sent only on request, and the audio spectrum in the Windows client ([spectrum.md](spectrum.md)). Tested with recordings and a simulated Pico
-- [x] Check the audio spectrum on the radio (2026-12-25)
+- [x] Check the audio spectrum on the radio (2026-12-25): 20 Hz a point, right to about 3 Hz with generator tones in LSB and USB. The attenuator byte is each display's own setting, not the receiver's ATT (checked 2026-12-29)
 - [x] Tuning with the mouse in the Windows client's spectrum window ([spectrum.md](spectrum.md#tuning-with-the-mouse)). Tested with a simulated radio
 - [x] Tried on the radio by Martin (2026-12-25)
 - [x] Band and mode for each receiver in the same window, with our own band memory ([spectrum.md](spectrum.md#band-and-mode)). Tested with a simulated radio
