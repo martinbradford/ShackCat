@@ -27,7 +27,7 @@ ShackCat puts a Yaesu FTdx101D on your network. It is a homebrew alternative to 
 ## What you need
 
 - A Yaesu FTdx101D
-- A Raspberry Pi 4B with 64-bit Raspberry Pi OS, on a wired network connection if possible
+- A Raspberry Pi 4B with 64-bit Raspberry Pi OS, on a wired network connection if possible. The software was developed on a 4GB model, it will probably run on the cheaper 3GB version, but this has not been tested
 - A USB cable from the radio to the Pi, which carries CAT and audio
 - A Windows PC with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), for the client
 - A dummy load, for the first transmissions
