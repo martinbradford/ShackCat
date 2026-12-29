@@ -9,6 +9,9 @@ export SHACKCAT_CAT_POLLING=0            # 1: ask the radio for its status all t
 export SHACKCAT_AUDIO_DEVICE=hw:1,0
 # The name under /dev/serial/by-id stays the same when the Pico is plugged in again.
 export SHACKCAT_PICO_PORT=/dev/serial/by-id/usb-Raspberry_Pi_Pico_<serial number>-if00
+# With the Pico on the GPIO header instead (docs/pico-board-wiring.md):
+# export SHACKCAT_PICO_PORT=/dev/ttyAMA3
+# export SHACKCAT_PICO_LINK=serial
 # export SHACKCAT_LISTEN_PORT=
 # export SHACKCAT_WEB_PORT=8080
 # export SHACKCAT_RIGCTL_PORT=4532

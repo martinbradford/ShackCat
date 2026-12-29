@@ -14,7 +14,7 @@ int ioctl(int fd, unsigned long request, ...)
     va_end(arguments);
     if (request == TIOCMGET)
     {
-        *(int *)value = 0;
+        *(int *)value = TIOCM_CTS;      /* ready to receive, as the Pico is */
         return 0;
     }
     if (request == TIOCMSET || request == TIOCMBIS || request == TIOCMBIC)

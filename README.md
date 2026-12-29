@@ -165,7 +165,7 @@ All paths in the repository are relative. Anything that differs between machines
 |----------|----------|---------|
 | `PICO_SDK_PATH` | Yes | Root of the Pico SDK checkout |
 | `PICO_TOOLCHAIN_PATH` | No | Arm GNU toolchain folder, if `arm-none-eabi-gcc` isn't on `PATH` |
-| `PICO_BOARD` | No | `pico2_w` (default) or `pico` for a Pico 1 (RP2040) on the bench |
+| `PICO_BOARD` | No | `pico2_w` (default), `pico2` for a plain Pico 2, or `pico` / `pico_w` for a Pico 1 (RP2040) on the bench |
 
 **Pi 4B (server runtime)**: read by `ShackCat.Server` at startup.
 
@@ -176,6 +176,7 @@ All paths in the repository are relative. Anything that differs between machines
 | `SHACKCAT_CAT_POLLING` | `0` | `1` asks the radio for its status several times a second, even when nothing changes. Otherwise the server relies on the radio's own reports, so that the radio's screen saver can start |
 | `SHACKCAT_AUDIO_DEVICE` | (none) | ALSA device for the radio's USB audio, e.g. `hw:1,0` |
 | `SHACKCAT_PICO_PORT` | (none) | Serial device for the Pico 2W link. Best its name under `/dev/serial/by-id/`. See [docs/spectrum.md](docs/spectrum.md) |
+| `SHACKCAT_PICO_LINK` | `usb` | `serial` if the Pico is on the Pi's GPIO header instead of USB. See [docs/pico-board-wiring.md](docs/pico-board-wiring.md) |
 | `SHACKCAT_LISTEN_PORT` | `0` (unset) | TCP port clients connect to; to be fixed once the SCU-LAN10 protocol is documented |
 | `SHACKCAT_WEB_PORT` | `8080` | Port of the dashboard and the audio. The enhanced audio link uses the same number over UDP |
 | `SHACKCAT_RIGCTL_PORT` | `4532` | Port for CAT clients using Hamlib's network protocol, e.g. WSJT-X with the rig "Hamlib NET rigctl" |

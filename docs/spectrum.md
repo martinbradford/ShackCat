@@ -47,6 +47,8 @@ The client sets the frequency and mode itself, and doesn't use the radio's band 
 
 The server reads the port in `SHACKCAT_PICO_PORT`. Use the name under `/dev/serial/by-id/`, because `/dev/ttyACM0` can change when the Pico is plugged in again. The Pico can be unplugged and plugged in at any time.
 
+If the Pico is on the GPIO header instead, set `SHACKCAT_PICO_LINK=serial` and give the header's port, e.g. `/dev/ttyAMA3` ([pico-board-wiring.md](pico-board-wiring.md)).
+
 When nothing arrives, the page and the dashboard say why:
 
 | Message | Meaning |
@@ -167,7 +169,7 @@ Open a WebSocket to `ws://<Pi address>:8080/spectrum-data`. Query:
 
 With `ack=1` the server never has more than 16 rows on their way, about 14 KB, or 16 more for each of `audio` and `oscilloscope`. When the network can't keep up it leaves rows out, and sends a new one when there is room. Without it, rows can pile up in the network's own buffers, where they arrive late and hold up the audio on the same link. The viewer counts the binary messages it has received since it connected, and sends the total as a binary message of 4 bytes (uint32, little-endian), at least once every 4 rows. A server from before this was added ignores both.
 
-**Text messages** come once a second: the state of the link, as JSON with `picoConnected`, `message`, `framesPerSecond`, `packetsMissed`, `firmware` and `notSent`. `packetsMissed` leaves out the first 6 seconds after the server opens the port, so it doesn't count rows from before the server was listening.
+**Text messages** come once a second: the state of the link, as JSON with `picoConnected`, `message`, `framesPerSecond`, `packetsMissed`, `firmware`, `notSent` and `packetsDamaged` (of those missed, the ones that arrived damaged over the serial link; null over USB). `packetsMissed` leaves out the first 6 seconds after the server opens the port, so it doesn't count rows from before the server was listening.
 
 **Binary messages** are one row of one receiver each. Numbers are little-endian. The first byte says which kind: 1 for the spectrum, 2 for the audio spectrum and 3 for the oscilloscope. Ignore any other kind, but count it.
 

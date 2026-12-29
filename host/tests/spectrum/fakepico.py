@@ -1,15 +1,19 @@
 """A simulated Pico 2W on a pseudo-terminal, for trying the spectrum without a radio.
 
-    fakepico.py <link> [capture]
+    fakepico.py [--serial] <link> [capture]
 
 <link> becomes a symbolic link to the port. [capture] is a recording of the board's packets,
 such as captures/acc-20261111-113822-mode2.bin from Colin MM5AGM's Yaesu_ACC_Spectrum, played
 round and round. Without one it makes up a band, with Main's VFO moving 100 Hz every second.
 
+With --serial it is on the serial link: it adds a CRC to each packet, and sends only while it
+hears from the server once a second.
+
 It obeys one word at a time on its standard input: frames (the start), noframes (the radio is on
-but sends nothing) and off (the radio is off).
+but sends nothing), off (the radio is off)
+and, on the serial link, damage (spoils one byte in each of the next 10 packets, then a run of noise).
 """
-import os, random, select, struct, sys, time, tty
+import os, random, select, struct, sys, time, tty, zlib
 
 POINTS, SPAN_POINTS, CENTRE_POINT = 850, 791, 425
 SPANS = (1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000)
@@ -61,8 +65,12 @@ def recorded(path):
 
 
 def main():
-    link = sys.argv[1]
-    frames = recorded(sys.argv[2]) if len(sys.argv) > 2 else None
+    arguments = sys.argv[1:]
+    serial = '--serial' in arguments
+    if serial:
+        arguments.remove('--serial')
+    link = arguments[0]
+    frames = recorded(arguments[1]) if len(arguments) > 1 else None
     master, slave = os.openpty()
     tty.setraw(slave)
     os.set_blocking(master, False)
@@ -71,11 +79,21 @@ def main():
     os.symlink(os.ttyname(slave), link)
 
     state, sequence, number, beats = 'frames', 0, 0, 0
+    heard, damage = 0, 0
 
     def packet(kind, payload):
-        nonlocal sequence
-        data = b'YA' + kind + b'\0' + struct.pack('<HH', len(payload), sequence & 0xFFFF) + payload
+        nonlocal sequence, damage
+        data = b'YA' + kind + (b'\x80' if serial else b'\0') + struct.pack('<HH', len(payload), sequence & 0xFFFF) + payload
         sequence += 1
+        if serial:
+            if time.time() - heard > 3:
+                return
+            data += struct.pack('<I', zlib.crc32(data))
+            if damage:
+                damage -= 1
+                spoilt = bytearray(data)
+                spoilt[random.randrange(len(data))] ^= 1 << random.randrange(8)
+                data = bytes(spoilt) + (b'' if damage else os.urandom(3000) + b'YAF\x80\0\x10' + os.urandom(200))
         until = time.time() + 0.5
         while data and time.time() < until:     # a pseudo-terminal holds only 4 KB
             try:
@@ -90,7 +108,15 @@ def main():
             word = sys.stdin.readline()
             if not word:
                 inputs = []
-            state = word.strip() or state
+            if word.strip() == 'damage':
+                damage = 10
+            else:
+                state = word.strip() or state
+        try:
+            if b'k' in os.read(master, 4096):
+                heard = time.time()
+        except BlockingIOError:
+            pass
         if state != 'off' and tick % 25 == 0:
             beats += 1
         if state == 'frames':

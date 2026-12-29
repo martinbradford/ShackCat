@@ -68,7 +68,8 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Edge counting with PWM slices (checked on DATA1 at 100,000 a second; the 2 MHz clock waits for the radio)
 - [x] Self-test: a second state machine plays the radio, compare byte for byte. One hour on 2026-12-16: 89,999 frames, none missing, no wrong bytes
 - [x] Read the Pico on the Pi with `YaesuAccScope` 0.4.1: frames and status
-- [ ] Finished unit: hardware UART to the Pi in place of USB (GP16 to GP19 kept free for it)
+- [x] Serial link to the Pi in place of USB, in the firmware and the server, tested in software ([pico-capture-design.md](pico-capture-design.md#link-to-the-pi-usb-or-serial-in-the-finished-unit))
+- [ ] Finished unit: build the board ([pico-board-wiring.md](pico-board-wiring.md)), run it over USB, then over the serial link, and soak it
 - [x] Live test on the radio (2026-12-24): 25 rows a second from both receivers, matching CAT and the radio's own scope
 - [x] 70-minute run on the radio, with audio and CAT (2026-12-24): 105,009 rows from each receiver, none missing ([acc-spectrum-interface.md](acc-spectrum-interface.md#confirmed-on-our-ftdx101d-2026-12-24))
 - [ ] 12-hour soak on the radio, which also checks the falling-edge sampling over time

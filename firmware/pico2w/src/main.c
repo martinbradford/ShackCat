@@ -1,5 +1,6 @@
 // ShackCat Pico firmware: a dumb pipe from the ACC socket's spectrum signals
-// to the Pi 4B over USB, plus edge counts for checking the wiring.
+// to the Pi 4B over USB or a serial link, plus edge counts for checking the
+// wiring.
 // Copyright (C) 2026 Colin Campbell MM5AGM
 // Copyright (C) 2026 Martin Bradford
 // SPDX-License-Identifier: GPL-3.0-only
@@ -15,10 +16,15 @@
 //   type 'F': a frame, exactly the bytes clocked in while CS was low
 //   type 'T': status text, ASCII
 //   flags bit 0: the frame filled the buffer, so it may have been cut short
+//   flags bit 7: a CRC-32 of the header and payload follows (uint32 LE). Only
+//   over the serial link, and the Pi removes it
+//
+// Both links are always ready. Packets go over the serial link while the Pi's
+// server is heard there, and over USB otherwise.
 //
 // Commands from the Pi, one byte each, with 0.1 s of silence either side:
 //   '2' or '3'  sample DATA2 as CLOCK falls (2, right for the radio) or rises
-//               (3), saved in flash, then restart
+//               (3), saved in flash, then restart. Only over USB
 //   'i'         send a status text packet
 //
 // Builds for the Pico 2W (RP2350, target) and the Pico 1 (RP2040, bench work).
@@ -31,6 +37,7 @@
 #include "capture.h"
 #include "edges.h"
 #include "heartbeat.h"
+#include "serial_link.h"
 #include "hardware/flash.h"
 #include "hardware/gpio.h"
 #include "hardware/watchdog.h"
@@ -47,9 +54,10 @@
 #include "pico/cyw43_arch.h"
 #endif
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 #define WATCHDOG_MS 2000
 #define COMMAND_QUIET_MS 100
+#define STATUS_MS 5000
 
 static uint8_t spi_mode = 2;
 static uint16_t seq;
@@ -113,22 +121,26 @@ static bool save_mode(uint8_t mode)
 
 // --- Packets ---
 
+// Only send_packet() adds to the USB buffer, so room seen here is still there
+// for the write.
+static bool send_usb(const uint8_t header[8], const uint8_t *data, uint16_t length)
+{
+    if (!stdio_usb_connected() || tud_cdc_write_available() < 8u + length) return false;
+    stdio_usb.out_chars((const char *)header, 8);
+    if (length) stdio_usb.out_chars((const char *)data, length);
+    return true;
+}
+
 // A packet goes out whole or not at all, and never waits. A dropped packet
-// still takes a sequence number, so the Pi sees the gap. Only this code adds to
-// the USB buffer, so room seen here is still there for the write.
+// still takes a sequence number, so the Pi sees the gap.
 static void send_packet(char type, uint8_t flags, const uint8_t *data, uint16_t length)
 {
     const uint8_t h[8] = {'Y', 'A', (uint8_t)type, flags,
                           (uint8_t)length, (uint8_t)(length >> 8),
                           (uint8_t)seq, (uint8_t)(seq >> 8)};
     seq++;
-    if (!stdio_usb_connected() || tud_cdc_write_available() < sizeof h + length)
-    {
-        not_sent++;
-        return;
-    }
-    stdio_usb.out_chars((const char *)h, sizeof h);
-    if (length) stdio_usb.out_chars((const char *)data, length);
+    bool sent = serial_link_up() ? serial_link_send(h, data, length) : send_usb(h, data, length);
+    if (!sent) not_sent++;
 }
 
 static void send_text(const char *text)
@@ -142,11 +154,12 @@ static void send_status(void)
     int n = snprintf(s, sizeof s,
                      "ACC pipe: version %s, SPI mode %u, frames %lu, bytes %lu, cut short %lu, "
                      "not sent %lu, DATA1 %d, up %lu s, "
-                     "heartbeats %lu %s, %sedges/s",
+                     "heartbeats %lu %s, %s%sedges/s",
                      FW_VERSION, spi_mode, (unsigned long)frames, (unsigned long)bytes_in,
                      (unsigned long)cut_short, (unsigned long)not_sent, gpio_get(PIN_DATA1),
                      (unsigned long)(to_ms_since_boot(get_absolute_time()) / 1000),
                      (unsigned long)heartbeat_count(), heartbeat_linked() ? "linked" : "not linked",
+                     serial_link_up() ? "serial link, " : "",
                      SELF_TEST ? "self-test, " : "");
     for (int i = 0; i < EDGE_INPUTS && n > 0 && n < (int)sizeof s; i++)
         n += snprintf(s + n, sizeof s - n, " %s %lu", edge_names[i],
@@ -154,13 +167,13 @@ static void send_status(void)
     send_text(s);
 }
 
-static void run_command(int c)
+static void run_command(int c, bool from_usb)
 {
     if (c == 'i')
     {
         send_status();
     }
-    else if (c == '2' || c == '3')
+    else if (from_usb && (c == '2' || c == '3'))
     {
         char s[64];
         bool saved = save_mode((uint8_t)(c - '0'));
@@ -177,21 +190,30 @@ static void run_command(int c)
 // A command counts only on its own, with silence either side. When Linux opens
 // the port it echoes what it receives until the program turns that off, so our
 // own frames can come back to us, '2's and '3's among them.
-static void handle_commands(uint32_t now)
+typedef struct
 {
-    static uint32_t last_ms;    // when the last byte came
-    static int waiting = -1;    // a byte that had silence before it
+    uint32_t last_ms;   // when the last byte came
+    int waiting;        // a byte that had silence before it, or -1
+} command_state_t;
+
+static int read_usb(void)
+{
+    return getchar_timeout_us(0);
+}
+
+static void handle_commands(command_state_t *state, int (*read)(void), bool from_usb, uint32_t now)
+{
     int c;
-    while ((c = getchar_timeout_us(0)) >= 0)
+    while ((c = read()) >= 0)
     {
-        waiting = waiting < 0 && now - last_ms >= COMMAND_QUIET_MS ? c : -1;
-        last_ms = now;
+        state->waiting = state->waiting < 0 && now - state->last_ms >= COMMAND_QUIET_MS ? c : -1;
+        state->last_ms = now;
     }
-    if (waiting >= 0 && now - last_ms >= COMMAND_QUIET_MS)
+    if (state->waiting >= 0 && now - state->last_ms >= COMMAND_QUIET_MS)
     {
-        c = waiting;
-        waiting = -1;
-        run_command(c);
+        c = state->waiting;
+        state->waiting = -1;
+        run_command(c, from_usb);
     }
 }
 
@@ -223,17 +245,22 @@ int main(void)
 #endif
     heartbeat_start();
     capture_start(spi_mode == 2);
+    serial_link_start();
     watchdog_enable(WATCHDOG_MS, true);
 
     uint32_t last_frame_ms = 0, last_tick_ms = 0, last_status_ms = 0;
-    bool streaming = false;
+    bool streaming = false, was_up = false;
+    command_state_t usb_commands = {0, -1}, serial_commands = {0, -1};
     while (true)
     {
         watchdog_update();
         uint32_t now = to_ms_since_boot(get_absolute_time());
 
         // Ask the radio to stream only while there's a Pi to send it to.
-        heartbeat_link(stdio_usb_connected());
+        serial_link_poll(now);
+        heartbeat_link(serial_link_up() || stdio_usb_connected());
+        if (serial_link_up() && !was_up) last_status_ms = now - STATUS_MS;     // say hello at once
+        was_up = serial_link_up();
 
         capture_frame_t f;
         while (capture_get(&f))
@@ -262,7 +289,7 @@ int main(void)
             self_test_edges();
 #endif
         }
-        if (now - last_status_ms >= 5000)
+        if (now - last_status_ms >= STATUS_MS)
         {
             last_status_ms = now;
             send_status();
@@ -270,6 +297,7 @@ int main(void)
             send_text(self_test_text());
 #endif
         }
-        handle_commands(now);
+        handle_commands(&usb_commands, read_usb, true, now);
+        handle_commands(&serial_commands, serial_link_read, false, now);
     }
 }

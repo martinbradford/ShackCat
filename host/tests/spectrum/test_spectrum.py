@@ -1,9 +1,11 @@
-"""The spectrum feed, from a simulated Pico to a viewer. Run it with run.sh."""
+"""The spectrum feed, from a simulated Pico to a viewer. Run it with run.sh, over USB or the serial link."""
 import atexit, base64, json, os, socket, struct, subprocess, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER, DOTNET = os.environ['TEST_FOLDER'], os.environ['TEST_DOTNET']
-WEB = 18081
+SERIAL = os.environ.get('TEST_LINK') == 'serial'
+PORTS = 10 if SERIAL else 0     # so that both can be tested at once
+WEB = 18081 + PORTS
 results, running = [], []
 
 
@@ -20,7 +22,7 @@ def check(name, passed, detail=''):
 
 
 def plug_in():
-    pico = subprocess.Popen(['python3', HERE + '/fakepico.py', FOLDER + '/pico'], stdin=subprocess.PIPE, text=True)
+    pico = subprocess.Popen(['python3', HERE + '/fakepico.py'] + ['--serial'] * SERIAL + [FOLDER + '/pico'], stdin=subprocess.PIPE, text=True)
     running.append(pico)
     return pico
 
@@ -105,7 +107,8 @@ def frequency(row, point):
 
 env = {k: v for k, v in os.environ.items() if not k.startswith('SHACKCAT_')}
 env.update(DOTNET_ROOT=os.path.dirname(os.path.realpath(DOTNET)), LD_PRELOAD=FOLDER + '/shim.so', SHACKCAT_PICO_PORT=FOLDER + '/pico',
-           SHACKCAT_WEB_PORT=str(WEB), SHACKCAT_RIGCTL_PORT='14632', SHACKCAT_RAW_CAT_PORT='14634', SHACKCAT_DATA_FOLDER=FOLDER + '/data')
+           SHACKCAT_WEB_PORT=str(WEB), SHACKCAT_RIGCTL_PORT=str(14632 + PORTS), SHACKCAT_RAW_CAT_PORT=str(14634 + PORTS), SHACKCAT_DATA_FOLDER=FOLDER + '/data',
+           SHACKCAT_PICO_LINK='serial' if SERIAL else 'usb')
 server = subprocess.Popen([DOTNET, FOLDER + '/server/ShackCat.Server.dll'], env=env, stdout=open(FOLDER + '/server.log', 'w'), stderr=subprocess.STDOUT)
 running.append(server)
 for _ in range(80):
@@ -184,6 +187,20 @@ limited.close()
 check('refuses another web site', Viewer(origin='http://example.com').code == 403)
 page = urllib.request.urlopen('http://127.0.0.1:%d/spectrum' % WEB).read()
 check('the page is there', b'spectrum-data' in page)
+
+if SERIAL:
+    time.sleep(6)       # past the start, when lost packets aren't counted
+    before = state()
+    viewer = Viewer('?receiver=main')
+    tell(pico, 'damage')
+    rows = viewer.rows(3)
+    viewer.close()
+    after = state()
+    check('leaves out damaged packets and counts them as lost', after['packetsMissed'] - before['packetsMissed'] == 10, (before, after))
+    check('says how many were damaged', after['packetsDamaged'] - before['packetsDamaged'] >= 10, after['packetsDamaged'])
+    check('shows nothing damaged, and carries on', len(rows) > 55 and all(max(r['levels']) == 220 and r['span'] == 20000 for r in rows), len(rows))
+else:
+    check('no count of damaged packets over USB', state()['packetsDamaged'] is None)
 
 tell(pico, 'noframes')
 check('says when the radio is on but sends no spectrum', wait_for("the radio is on but isn't sending", 10), state()['message'])

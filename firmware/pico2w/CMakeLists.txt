@@ -3,7 +3,8 @@ cmake_minimum_required(VERSION 3.13)
 # Machine-specific settings come from environment variables only (see the root README).
 # PICO_SDK_PATH       - root of the Pico SDK checkout (required)
 # PICO_TOOLCHAIN_PATH - Arm GCC toolchain folder (optional if arm-none-eabi-gcc is on PATH)
-# PICO_BOARD          - pico2_w (default, the target) or pico (Pico 1, RP2040, for early bench work)
+# PICO_BOARD          - pico2_w (default), pico2 (no wireless, for the finished unit), or pico / pico_w
+#                       (Pico 1, RP2040, for bench work)
 #                       -DPICO_BOARD=... on the command line overrides the environment.
 if(NOT DEFINED PICO_BOARD)
     if(DEFINED ENV{PICO_BOARD})
@@ -35,6 +36,8 @@ foreach(target shackcat_pico shackcat_selftest)
         src/capture.c
         src/edges.c
         src/heartbeat.c
+        src/packet_crc.c
+        src/serial_link.c
     )
     pico_generate_pio_header(${target} ${CMAKE_CURRENT_LIST_DIR}/src/acc.pio)
 
@@ -54,6 +57,7 @@ foreach(target shackcat_pico shackcat_selftest)
         hardware_flash
         hardware_pio
         hardware_pwm
+        hardware_uart
         hardware_watchdog
     )
 
