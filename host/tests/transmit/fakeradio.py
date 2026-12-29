@@ -2,7 +2,8 @@
 
 Usage: fakeradio.py <folder>
 Writes the port's name to <folder>/port and every change of transmit to <folder>/radio.log.
-Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front panel, and
+Reads commands from <folder>/ctl: "PC=100" changes a setting as if at the front panel, "ID=0682"
+makes it another model of radio, and
 "ok", "dead", "stuck", "nopower", "off" and "noff" choose how the radio behaves:
   dead     answers nothing
   stuck    ignores TX0
@@ -108,7 +109,8 @@ while True:
         if '=' in order:
             key, setting = order.split('=')
             state[key] = setting
-            report(key)
+            if key != 'ID':  # another radio, not a change that this one would report
+                report(key)
         else:
             if order.startswith('spin '):  # the dial, turned quickly
                 spin = iter(range(int(order[5:])))

@@ -1,12 +1,116 @@
 # ShackCat
 
-A home-grown replacement for the Yaesu SCU-LAN10 network interface, built for the FTdx101D.
+ShackCat puts a Yaesu FTdx101D on your network. It is a homebrew alternative to Yaesu's SCU-LAN10, built from a Raspberry Pi 4B and, for the spectrum, a Raspberry Pi Pico 2W. You can listen, tune, see the band and transmit from a Windows PC elsewhere in the house, or away from home over a VPN, and use programs such as WSJT-X as if the radio were beside you.
 
-## Architecture
+> **ShackCat is still under development**, and will be for some weeks yet. It is in regular use at one station, but there are no ready-made downloads: you build it from the source. Expect things to change, and please try transmitting [into a dummy load first](#transmitting-dummy-load-first).
+
+![The ShackCat client's spectrum window, showing part of 40 m with its waterfall and the received audio](docs/images/client-spectrum.png)
+
+## What works today
+
+| Feature | State |
+|---|---|
+| Receive and transmit audio over the network | Working. Used on the air for FT8 and WSPR |
+| CAT control, for several programs at once | Working |
+| Live spectrum and waterfall from both receivers | Working, with the Pico on a breadboard. The finished cable and board are still to be made |
+| Windows client | Working: audio, spectrum, click-to-tune, band and mode, saved profiles |
+| Web dashboard: status, transmit lock, radio on and off | Working |
+| Remote use over a VPN | Working. Used from a boat over 5G |
+| Yaesu's own SCU-LAN10 software | **Doesn't work with ShackCat.** Its protocol isn't supported |
+| Voice and CW | Not proven on the air. ShackCat can't send Morse yet |
+
+**Radios:** it has been tested only on an FTdx101D. The FTdx101MP sends its spectrum in the same form, but nobody has tried ShackCat on one. Other radios aren't supported. **ShackCat refuses to transmit with any radio but an FTdx101D**, because its [transmit checks](docs/transmit.md#other-radios) haven't been tried on any other. If you have one of these and would like to try, there is a page for each:
+
+- **[FTDX10](docs/ftdx10.md):** receiving should need few changes. Transmitting isn't ready.
+- **[FT-710](docs/ft-710.md):** looks possible, without a Pico, but needs new code.
+
+## What you need
+
+- A Yaesu FTdx101D
+- A Raspberry Pi 4B with 64-bit Raspberry Pi OS, on a wired network connection if possible
+- A USB cable from the radio to the Pi, which carries CAT and audio
+- A Windows PC with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), for the client
+- A dummy load, for the first transmissions
+- **For the spectrum only:** a Raspberry Pi Pico 2W and a cable you make for the radio's ACC socket
+
+Audio, CAT and the dashboard work without the Pico, so you can start with just the Pi and a USB cable.
+
+> **Take care with the ACC socket.** Its pin 8 carries 13.8 V, and a short to a signal pin could damage the radio. Follow the [wiring and checks](docs/ShackCat-ACC-Pinout.md) exactly.
+
+## Getting started
+
+1. **Set up the Pi** by following [docs/pi-setup.md](docs/pi-setup.md). It ends with the server running and its dashboard at `http://<Pi address>:8080`.
+2. **Start the client** on the Windows PC: clone or download this repository and double-click `tools/run-client.cmd`, which builds the client and starts it.
+3. In the client, enter the **Pi address**, such as `192.168.1.50:8080`, choose your speakers in **Play through**, and press **Start audio**. You should hear the radio.
+4. **Add the spectrum** when you're ready: [build and load the Pico's firmware](firmware/pico2w/README.md), wire it to the radio, then press **Spectrum** in the client.
+
+![The ShackCat client's main window](docs/images/client.png)
+
+## Using WSJT-X and other programs
+
+The other program needs two things: the radio's sound, which the ShackCat client carries, and control of the radio (CAT), which comes from the Pi.
+
+```
+radio's sound     Pi ──► ShackCat client ──► virtual cable 1 ──► WSJT-X
+transmit sound    WSJT-X ──► virtual cable 2 ──► ShackCat client ──► Pi
+control (CAT)     WSJT-X ◄──► Pi, over the network or through the client's COM port
+```
+
+### Sound
+
+You need two virtual audio cables, such as those from [VB-Audio](https://vb-audio.com/Cable/), or Voicemeeter. A virtual cable has two ends: what one program plays into its *Input*, another records from its *Output*.
+
+| Set this | To |
+|---|---|
+| Client: **Play through** | Input of cable 1 |
+| WSJT-X: Settings, Audio, Input | Output of cable 1 |
+| WSJT-X: Settings, Audio, Output | Input of cable 2 |
+| Client: **Send from** | Output of cable 2 |
+
+Press **Start audio**. WSJT-X should now decode. Leave **Send transmit audio** unticked until you want to transmit.
+
+### Control
+
+There are three ways to connect. WSJT-X needs only the first.
+
+| Way | For | Settings |
+|---|---|---|
+| **Hamlib, over the network** | WSJT-X, and other programs that offer "Hamlib NET rigctl" | Rig **Hamlib NET rigctl**, network server `<Pi address>:4532` |
+| **Yaesu CAT through a COM port** | Programs that expect a radio on a COM port | Make a pair of virtual COM ports with a separate driver. Choose one as the client's **CAT COM port**. In the program, choose the **FTdx101D** and the other port. Keep the client open |
+| **Yaesu CAT over the network** | Programs that can send CAT over TCP | `<Pi address>:4534` |
+
+In WSJT-X's **Radio** settings, also choose PTT Method **CAT**, Mode **Data/Pkt** and Split Operation **None**. In any program, use CAT for PTT, never RTS or DTR.
+
+[docs/cat.md](docs/cat.md) has the details, including virtual COM port drivers and the few commands that ShackCat refuses.
+
+### 101Cats
+
+101Cats, a control program for the FTdx101D, will work with ShackCat directly from Version 2, which is due quite soon. It has its own spectrum window and carries the audio itself, so it won't need the ShackCat client.
+
+## Transmitting: dummy load first
+
+Until you have seen it key and release reliably at your station, use a dummy load and low power, and stay where you can see the radio.
+
+1. Set the radio's own **transmit time-out timer**. It is the last protection if the Pi itself fails.
+2. Check that the radio takes its transmit audio from **USB** in the mode you use: see [the menu settings](docs/transmit.md#modes).
+3. Connect the dummy load.
+4. [Set the dashboard's password](docs/dashboard.md#setting-it-up), then unlock transmit there. It locks again whenever the server restarts, unless you change that.
+5. In the client, tick **Send transmit audio**. ShackCat transmits only while the computer that keys the radio is also sending it audio.
+6. Press **Tune** in WSJT-X, then press it again to stop. Turn WSJT-X's **Pwr** slider down until the radio's ALC barely moves.
+
+![The dashboard, with the radio's status and the transmit controls](docs/images/dashboard.png)
+
+As installed, ShackCat limits transmissions to 5 W and 20 seconds. It also stops transmitting if the audio stops, the controlling program disconnects or the radio stops answering. **Stop transmitting**, in the client and on the dashboard, works at any time. All the rules are in [docs/transmit.md](docs/transmit.md).
+
+## Keep it off the internet
+
+**Audio and CAT have no login**, so anyone who can reach the Pi can listen and tune, and can transmit while transmit is unlocked. Never forward its ports on your router. To use it away from home, connect through a VPN.
+
+## How it fits together
 
 ```
 FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB, later UART)─────┐
-FTdx101D ──USB (CAT + audio)───────────────────────────────►  Pi 4B ──LAN──► Clients (e.g. 101Cats)
+FTdx101D ──USB (CAT + audio)───────────────────────────────►  Pi 4B ──LAN──► Clients
 ```
 
 | Component | Folder | Platform | Language |
@@ -43,11 +147,11 @@ dotnet build host/ShackCat.slnx
 dotnet publish host/src/ShackCat.Server -c Release -r linux-arm64 --self-contained false
 ```
 
-**Server (on the Pi):** install it with `tools/install-server.sh`, then open the dashboard at `http://<Pi address>:8080` in a browser on the LAN. See [docs/dashboard.md](docs/dashboard.md). Don't expose the port to the internet. The dashboard can also switch the radio's power supply, but only through a TP-Link Tapo smart socket: see [docs/psu-power-control.md](docs/psu-power-control.md).
+**Server (on the Pi):** install it with `tools/install-server.sh`, then open the dashboard at `http://<Pi address>:8080` in a browser on the LAN. See [docs/dashboard.md](docs/dashboard.md). The dashboard can also switch the radio's power supply, but only through a TP-Link Tapo smart socket: see [docs/psu-power-control.md](docs/psu-power-control.md).
 
 After cloning, fetch the submodule (TapoCSharp) with `git submodule update --init`; `tools/install-server.sh` does this itself.
 
-**Audio client (on Windows):** double-click `tools/run-client.cmd`, which builds and starts `ShackCat.Client`. Needs the .NET 10 SDK. Its four profile buttons keep the settings for different places: see [docs/client-profiles.md](docs/client-profiles.md).
+**Audio client (on Windows):** `tools/run-client.cmd` builds and starts `ShackCat.Client`. Its four profile buttons keep the settings for different places: see [docs/client-profiles.md](docs/client-profiles.md).
 
 **Firmware:** see [firmware/pico2w/README.md](firmware/pico2w/README.md).
 

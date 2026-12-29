@@ -11,5 +11,7 @@
 | [ShackCat-ACC-Pinout.md](ShackCat-ACC-Pinout.md) | Wiring of the ACC cable, from the radio to the Pico |
 | [acc-spectrum-interface.md](acc-spectrum-interface.md) | Spectrum data on the FTdx101D ACC socket |
 | [cat.md](cat.md) | CAT command stream over USB |
+| [ftdx10.md](ftdx10.md) | What to expect from an FTDX10. Not tried yet |
+| [ft-710.md](ft-710.md) | A guide for an FT-710 owner who wants to add that radio. Not supported yet |
 | [client-profiles.md](client-profiles.md) | Saved settings for different places, in the Windows client |
 | [audio.md](audio.md) | Bi-directional USB audio |

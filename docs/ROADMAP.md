@@ -4,13 +4,14 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 
 Primary objective: reliability (no packet drops or audio dropouts, controlled latency). Order of work since 2026-12-13: audio and CAT over USB first, Pico/ACC spectrum last. See [CLAUDE.md](../CLAUDE.md).
 
-## Where we are (2026-12-24)
+## Where we are (2026-12-28)
 
-- **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum from the Pico 2W on a breadboard.
-- **On the Pi since 16:17:** the limit that stops the spectrum from holding up audio on a slow link, and a count of lost rows that leaves out those from before the server started.
-- **Built, waiting for a dummy-load test:** the fix for transmit releases lost over a mobile link (2026-12-20): releases from any connection of the computer that keyed, dead connections noticed in about 10 s, a 20 s time limit with 180 s only when allowed for WSPR, and a CAT bridge in the client that keeps its COM port through a break.
-- **Next for the hardware:** make the [ACC cable](ShackCat-ACC-Pinout.md), then a 12-hour run.
-- **Next for the software:** the spectrum in 101Cats, with our library.
+- **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum and audio spectrum from the Pico 2W on a breadboard.
+- **Fixed since 2026-12-24:** transmit releases lost over a broken link. The cause was confirmed, and the fix tested, on a dummy load.
+- **New since 2026-12-24:** tuning, band and mode in the client's spectrum window, and a server that leaves the radio alone while nothing happens, so that its screen saver can start.
+- **101Cats** works with ShackCat directly: CAT, spectrum, and audio in both directions. This is for its Version 2, not released yet.
+- **Next for the hardware:** make the [ACC cable](ShackCat-ACC-Pinout.md) and the finished board, then a 12-hour run.
+- **Next for the software:** a shared audio library under the BSD licence, as the spectrum library is, now on a branch.
 - **Not started:** the original Yaesu protocol, for which the SCU-LAN10's traffic has to be captured first.
 
 What we found out on the way is in [lessons-learned.md](lessons-learned.md).
@@ -43,10 +44,12 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Run as a systemd service; deployment script in `tools/`
 
 ## Phase 3: Integration and reliability
+- [x] 101Cats over our own links: CAT, transmit checks on a dummy load, and audio (2026-12-28)
 - [ ] Interop testing with 101Cats (original mode)
 - [ ] Latency and dropout measurements against the SCU-LAN10 baseline
 - [ ] Long soak tests; every drop located to radio, Pi or network from the logs
-- [ ] Transmit releases over a broken link: fix built and tested on the simulated radio; dummy-load test with Martin to come ([transmit.md](transmit.md))
+- [x] Transmit releases over a broken link: fixed, and tested on the radio into a dummy load (2026-12-25, [transmit.md](transmit.md))
+- [x] No polling while the radio is at rest, so that its screen saver can start. Tested on the radio alone, with 101Cats, and with 101Cats and WSJT-X (2026-12-27, [cat.md](cat.md#leaving-the-radio-alone))
 - [ ] Documentation for building and installing
 
 ## Phase 4: Pico 2W spectrum capture (port of mm5agm's ESP32 firmware)
@@ -73,13 +76,13 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Spectrum input from the Pico, and a live spectrum page in the browser ([spectrum.md](spectrum.md)). Tested with a simulated Pico
 - [x] Spectrum library for C# programs (`ShackCat.Spectrum`), and a spectrum window in the Windows client
 - [x] Audio spectrum and oscilloscope in the feed and the library, sent only on request, and the audio spectrum in the Windows client ([spectrum.md](spectrum.md)). Tested with recordings and a simulated Pico
-- [ ] Check the audio spectrum on the radio
+- [x] Check the audio spectrum on the radio (2026-12-25)
 - [x] Tuning with the mouse in the Windows client's spectrum window ([spectrum.md](spectrum.md#tuning-with-the-mouse)). Tested with a simulated radio
 - [x] Tried on the radio by Martin (2026-12-25)
 - [x] Band and mode for each receiver in the same window, with our own band memory ([spectrum.md](spectrum.md#band-and-mode)). Tested with a simulated radio
-- [ ] Check band and mode on the radio
+- [x] Tried on the radio by Martin (2026-12-25)
 - [ ] Oscilloscope display in the Windows client, if wanted
-- [ ] Spectrum in 101Cats, with that library
+- [x] Spectrum in 101Cats, with that library
 - [ ] Spectrum input from the Pico in the Pi server, in both protocol modes
-- [ ] Spectrum interop with 101Cats; soak with all three streams
+- [ ] Long soak with 101Cats and all three streams
 

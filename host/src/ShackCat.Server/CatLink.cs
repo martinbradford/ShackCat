@@ -31,6 +31,11 @@ internal sealed class CatLink : BackgroundService
     // FTdx101D receive range.
     private const long MinimumHertz = 30_000;
     private const long MaximumHertz = 75_000_000;
+
+    // What an FTdx101D answers to ID. The transmit checks were written for it, and tried on no
+    // other radio. In another one, the same menu number can be a different setting.
+    private const string TransmitRadioId = "0681";
+
     private static readonly TimeSpan _answerLimit = TimeSpan.FromMilliseconds(300);
 
     private static readonly TimeSpan _lateLimit = TimeSpan.FromMilliseconds(100);
@@ -246,6 +251,13 @@ internal sealed class CatLink : BackgroundService
             int changes = Changes;
             try
             {
+                // CatCommand knows which menu items could make an FTdx101D transmit, but not another radio.
+                if (!asks && command.StartsWith("EX", StringComparison.Ordinal) && WhyNotThisRadio(port) is not null)
+                {
+                    answer("?;");
+                    return;
+                }
+
                 Talk(port, command, asks, reply =>
                 {
                     if (asks)
@@ -342,8 +354,15 @@ internal sealed class CatLink : BackgroundService
 
     private string? KeyIfReady(SerialPort port, int maximumWatts)
     {
+        // First, because the other checks mean nothing on another radio.
+        string? problem = WhyNotThisRadio(port);
+        if (problem is not null)
+        {
+            return problem;
+        }
+
         string modes = ReadTransmitModes(port);
-        string? problem = modes.Select(mode => WhyNotInMode(port, mode)).FirstOrDefault(reason => reason is not null);
+        problem = modes.Select(mode => WhyNotInMode(port, mode)).FirstOrDefault(reason => reason is not null);
         if (problem is not null)
         {
             return problem;
@@ -366,6 +385,17 @@ internal sealed class CatLink : BackgroundService
         _keyed = true;
         _keyedModes = modes;
         return Set(port, "TX1;", () => Query(port, "TX") == "1") ? null : "the radio didn't start transmitting";
+    }
+
+    /// <summary>
+    /// Returns null if the radio is an FTdx101D, or the reason it can't transmit. Asks the radio
+    /// each time, because another one may have been connected since.
+    /// </summary>
+    private string? WhyNotThisRadio(SerialPort port)
+    {
+        string id = Query(port, "ID");
+        return id == TransmitRadioId ? null
+            : $"ShackCat transmits only with an FTdx101D (ID {TransmitRadioId}), and this radio's ID is {id}";
     }
 
     /// <summary>Sends a setting, and once more if reading it back shows that the radio lost it.</summary>

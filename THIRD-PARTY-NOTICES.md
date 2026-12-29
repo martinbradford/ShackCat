@@ -34,7 +34,7 @@ Both are under the MIT licence:
 
 Both by Colin Campbell MM5AGM, from https://github.com/mm5agm/Yaesu_ACC_Spectrum. What each licence means for this project is in [docs/acc-spectrum-interface.md](docs/acc-spectrum-interface.md#licensing).
 
-**YaesuAccScope 0.4.1** reads and decodes the spectrum data in `ShackCat.Server`. It is the unmodified NuGet package, used as a separate file, `YaesuAccScope.dll`, which can be replaced with another version.
+**YaesuAccScope 0.4.2** reads and decodes the spectrum data in `ShackCat.Server`. It is the unmodified NuGet package, used as a separate file, `YaesuAccScope.dll`, which can be replaced with another version.
 
 ```
 Copyright (C) 2026 Colin Campbell MM5AGM

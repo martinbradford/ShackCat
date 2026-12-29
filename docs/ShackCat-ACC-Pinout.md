@@ -1,5 +1,6 @@
 # ACC cable wiring
 
+Initial testing and development was carried out using a temporary cable constructed by cutting an off-the-shelf 13 pin DIN cable purchased from Amazon. The cable was cut and the connections "buzzed through" from the plug to the stripped cores to identify the colours. Solid core wire was then added to each of the six cores required and these wires were plugged into the development breadboard. 
 The cable from the radio's ACC socket to ShackCat's case, as agreed on 2026-12-24. It replaces the earlier plan for a ready-made 13-wire cable, and that cable's wire colours. The cable has **not been made yet**: the first live capture used a breadboard.
 
 ## The parts
