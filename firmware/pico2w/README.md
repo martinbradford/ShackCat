@@ -1,5 +1,7 @@
 # Pico 2W firmware
 
+N.B. I used a Pico 2W for development, but the W is not really needed. The USB port of the Pico is taken over as the data path between the two boards and I decided to buy the W version in order to give me an alternative channel for debugging and logging. In practice, this has not proved necessary and the cheaper Pico 2 can be used. The even cheaper Pico 1 will almost certainly work too, but has not been tested.
+
 Low-level interface to the spectrum data on the FTdx101D ACC socket. Captures the stream and forwards it to the Pi 4B.
 
 Language: C/C++ with the Raspberry Pi Pico SDK.
