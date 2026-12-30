@@ -22,6 +22,7 @@ public sealed class AudioSender
     private const int AudioBytes = 240 * 4;
 
     private static readonly TimeSpan _sendLimit = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _refusedDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _blockLength = TimeSpan.FromMilliseconds(5);
     private static readonly TimeSpan _idleAfter = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan _idleStep = TimeSpan.FromMilliseconds(20);
@@ -36,6 +37,7 @@ public sealed class AudioSender
     // time would make the Pi's buffer look shorter, and so change its speed slightly.
     private const int BlocksPerSilence = 2;
 
+    private readonly string _server;
     private readonly Uri _address;
     private readonly AudioLink _link;
     private readonly AudioFormat _format;
@@ -52,16 +54,25 @@ public sealed class AudioSender
     private int _quietBlocks;
     private int _unsentBlocks;
     private volatile string _state = "Connecting";
+    private volatile SendRefusal? _refusal;
 
     public AudioSender(string server, int bufferMs, bool automatic, AudioLink link, AudioFormat format, bool skipSilence)
     {
+        _server = server;
         _skipSilence = skipSilence;
         _link = link;
         _format = format;
         _address = new Uri($"ws://{server}/transmit-audio?bufferMs={bufferMs}&automatic={automatic}&channels={PacketChannels.Mixed}&format={format}{(link == AudioLink.Udp ? "&link=udp" : "")}");
     }
 
-    public string State => _state;
+    public string State => _refusal?.Message ?? _state;
+
+    /// <summary>Why the ShackCat won't take the audio, or null. It is asked again every 2 seconds.</summary>
+    public SendRefusal? Refusal => _refusal;
+
+    /// <summary>Fires on a background thread when <see cref="Refusal"/> changes.</summary>
+    public event Action? RefusalChanged;
+
     public TrafficMeter Traffic { get; } = new();
 
     /// <summary>The loudest sample heard since the last call, from 0 to 1.</summary>
@@ -99,6 +110,13 @@ public sealed class AudioSender
     {
         while (!stop.IsCancellationRequested)
         {
+            SetRefusal(await SendRefusal.AskAsync(_server, stop).ConfigureAwait(false));
+            if (_refusal is not null)
+            {
+                await Task.Delay(_refusedDelay, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                continue;
+            }
+
             using ClientWebSocket socket = new();
             PacketLink.OfferVersions(socket);
             socket.Options.CollectHttpResponseDetails = true;
@@ -108,19 +126,31 @@ public sealed class AudioSender
             }
             catch (Exception ex) when (ex is WebSocketException or SocketException or IOException or OperationCanceledException or InvalidDataException)
             {
-                _state = socket.HttpStatusCode switch
+                // It may have changed its mind since it was asked, or not have said.
+                SetRefusal(socket.HttpStatusCode switch
                 {
-                    HttpStatusCode.Locked => "Transmit is locked on the Pi",
-                    HttpStatusCode.Forbidden => "The Pi's dashboard has set this computer to receive only",
-                    HttpStatusCode.Conflict => "Another program or computer is already sending transmit audio",
-                    _ => ex is OperationCanceledException ? "The Pi isn't accepting audio, retrying" : $"{ex.Message} Retrying",
-                };
+                    HttpStatusCode.Locked => SendRefusal.Locked,
+                    HttpStatusCode.Forbidden => SendRefusal.ReceiveOnly,
+                    HttpStatusCode.Conflict => SendRefusal.OccupiedBy(null),
+                    _ => null,
+                });
+                _state = ex is OperationCanceledException ? "The Pi isn't accepting audio, retrying" : $"{ex.Message} Retrying";
             }
 
             await Task.Delay(1000, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
+        SetRefusal(null);
         _state = "Off";
+    }
+
+    private void SetRefusal(SendRefusal? refusal)
+    {
+        if (_refusal != refusal)
+        {
+            _refusal = refusal;
+            RefusalChanged?.Invoke();
+        }
     }
 
     private async Task SendUntilErrorAsync(ClientWebSocket socket, CancellationToken stop)

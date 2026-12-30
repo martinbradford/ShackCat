@@ -95,7 +95,7 @@ Until you have seen it key and release reliably at your station, use a dummy loa
 2. Check that the radio takes its transmit audio from **USB** in the mode you use: see [the menu settings](docs/transmit.md#modes).
 3. Connect the dummy load.
 4. [Set the dashboard's password](docs/dashboard.md#setting-it-up), then unlock transmit there. It locks again whenever the server restarts, unless you change that.
-5. In the client, tick **Send transmit audio**. ShackCat transmits only while the computer that keys the radio is also sending it audio.
+5. In the client, tick **Send transmit audio**. ShackCat transmits only while the computer that keys the radio is also sending it audio. Several computers can listen at once, but tick this on **only one**: ShackCat takes transmit audio from one at a time and refuses the others.
 6. Press **Tune** in WSJT-X, then press it again to stop. Turn WSJT-X's **Pwr** slider down until the radio's ALC barely moves.
 
 ![The dashboard, with the radio's status and the transmit controls](docs/images/dashboard.png)

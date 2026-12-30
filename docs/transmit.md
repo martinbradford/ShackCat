@@ -22,7 +22,7 @@ Keying is refused unless:
 - the radio is an FTdx101D: it answers `ID;` with `ID0681;`. See [Other radios](#other-radios)
 - transmit is unlocked: from the [dashboard](dashboard.md), or with `SHACKCAT_TX_ENABLE=1` at each start
 - the dashboard hasn't limited that computer to receive only
-- live transmit audio is arriving, from the same computer that asks to key
+- live transmit audio is arriving, from the same computer that asks to key. Only one program can send it at a time. A second one is refused, says which computer is sending, and starts by itself when that one stops
 - the radio's menu takes that mode's transmit audio from USB, not from its microphone: on both bands, if split is on or the sub band transmits. See [Modes](#modes)
 - the radio reads back a power setting at or below the limit (5 W by default)
 
