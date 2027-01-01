@@ -12,7 +12,7 @@ ShackCat puts a Yaesu FTdx101D on your network. It is a homebrew alternative to 
 |---|---|
 | Receive and transmit audio over the network | Working. Used on the air for FT8 and WSPR |
 | CAT control, for several programs at once | Working |
-| Live spectrum and waterfall from both receivers | Working, with the Pico on a breadboard. The finished cable and board are still to be made |
+| Live spectrum and waterfall from both receivers | Working, with the Pico on a board that sits on the Pi's GPIO header, or over USB. The finished cable and case are still to be made |
 | Windows client | Working: audio, spectrum, click-to-tune, band and mode, saved profiles |
 | Web dashboard: status, transmit lock, radio on and off | Working |
 | Remote use over a VPN | Working. Used from a boat over 5G |
@@ -31,7 +31,7 @@ ShackCat puts a Yaesu FTdx101D on your network. It is a homebrew alternative to 
 - A USB cable from the radio to the Pi, which carries CAT and audio
 - A Windows PC with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), for the client
 - A dummy load, for the first transmissions
-- **For the spectrum only:** a Raspberry Pi Pico 2W and a cable you make for the radio's ACC socket
+- **For the spectrum only:** a Raspberry Pi Pico 2 or 2W and a cable you make for the radio's ACC socket
 
 Audio, CAT and the dashboard work without the Pico, so you can start with just the Pi and a USB cable.
 
@@ -111,7 +111,7 @@ As installed, ShackCat limits transmissions to 5 W and 20 seconds. It also stops
 ## How it fits together
 
 ```
-FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB, later UART)─────┐
+FTdx101D ──ACC (spectrum)──► Pico 2W ──(USB or GPIO header)──┐
 FTdx101D ──USB (CAT + audio)───────────────────────────────►  Pi 4B ──LAN──► Clients
 ```
 

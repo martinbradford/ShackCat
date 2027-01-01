@@ -1,6 +1,6 @@
 # ACC spectrum interface
 
-Status: working on our FTdx101D since 2026-12-24, on a breadboard. The cable is described in [ShackCat-ACC-Pinout.md](ShackCat-ACC-Pinout.md).
+Status: working on our FTdx101D since 2026-12-24, first on a breadboard and since 2026-12-31 on a [board of its own](pico-board-wiring.md). The cable is described in [ShackCat-ACC-Pinout.md](ShackCat-ACC-Pinout.md).
 
 ## Sources
 

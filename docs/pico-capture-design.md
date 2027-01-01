@@ -124,7 +124,7 @@ CLOCK, DATA2 and DATA1 are plain inputs with no pulls. CS alone has the Pico's w
 
 ## Link to the Pi: USB, or serial in the finished unit
 
-Martin's decision (2026-12-16): develop over USB, and use a hardware UART in the finished product, which needs no USB cable between the two boards. The serial link was written on 2026-12-29 and has been tested in software only: the firmware in a Pico 1 emulator, the server with a simulated Pico. The wiring and how to change over are in [pico-board-wiring.md](pico-board-wiring.md).
+Martin's decision (2026-12-16): develop over USB, and use a hardware UART in the finished product, which needs no USB cable between the two boards. The serial link has worked on the radio since 2027-01-01, with the [results here](pico-board-wiring.md#results). The wiring and how to change over are in [pico-board-wiring.md](pico-board-wiring.md).
 
 - **Speed:** UART0 at 2 Mbaud, 8N1, with RTS/CTS. The load is 25 frames x 4108 bytes, about 1.03 Mbaud, so about half is spare. Both ends divide their clocks to exactly 2 Mbaud.
 - **Both links in one firmware.** Packets go over the serial link while the server is heard there, and over USB otherwise.

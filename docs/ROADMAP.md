@@ -4,9 +4,9 @@ Tick items as they are finished. Notes and findings go in the linked docs.
 
 Primary objective: reliability (no packet drops or audio dropouts, controlled latency). Order of work since 2026-12-13: audio and CAT over USB first, Pico/ACC spectrum last. See [CLAUDE.md](../CLAUDE.md).
 
-## Where we are (2026-12-28)
+## Where we are (2027-01-01)
 
-- **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum and audio spectrum from the Pico 2W on a breadboard.
+- **Working on the real radio:** receive and transmit audio, CAT for other programs, the dashboard, and the live spectrum and audio spectrum from a Pico 2 on the Pi's GPIO header, with no USB cable between them.
 - **Fixed since 2026-12-24:** transmit releases lost over a broken link. The cause was confirmed, and the fix tested, on a dummy load.
 - **New since 2026-12-24:** tuning, band and mode in the client's spectrum window, and a server that leaves the radio alone while nothing happens, so that its screen saver can start.
 - **101Cats** works with ShackCat directly: CAT, spectrum, and audio in both directions. This is for its Version 2, not released yet.
@@ -68,8 +68,9 @@ What we found out on the way is in [lessons-learned.md](lessons-learned.md).
 - [x] Edge counting with PWM slices (checked on DATA1 at 100,000 a second; the 2 MHz clock waits for the radio)
 - [x] Self-test: a second state machine plays the radio, compare byte for byte. One hour on 2026-12-16: 89,999 frames, none missing, no wrong bytes
 - [x] Read the Pico on the Pi with `YaesuAccScope` 0.4.1: frames and status
-- [x] Serial link to the Pi in place of USB, in the firmware and the server, tested in software ([pico-capture-design.md](pico-capture-design.md#link-to-the-pi-usb-or-serial-in-the-finished-unit))
-- [ ] Finished unit: build the board ([pico-board-wiring.md](pico-board-wiring.md)), run it over USB, then over the serial link, and soak it
+- [x] Serial link to the Pi in place of USB, in the firmware and the server ([pico-capture-design.md](pico-capture-design.md#link-to-the-pi-usb-or-serial-in-the-finished-unit))
+- [x] Build the finished unit's board ([pico-board-wiring.md](pico-board-wiring.md)), and run it over USB (2026-12-31), then over the serial link (2027-01-01)
+- [x] One hour over the serial link on the radio, with audio and CAT (2027-01-01): 90,007 rows from each receiver, none missing or damaged
 - [x] Live test on the radio (2026-12-24): 25 rows a second from both receivers, matching CAT and the radio's own scope
 - [x] 70-minute run on the radio, with audio and CAT (2026-12-24): 105,009 rows from each receiver, none missing ([acc-spectrum-interface.md](acc-spectrum-interface.md#confirmed-on-our-ftdx101d-2026-12-24))
 - [ ] 12-hour soak on the radio, which also checks the falling-edge sampling over time
