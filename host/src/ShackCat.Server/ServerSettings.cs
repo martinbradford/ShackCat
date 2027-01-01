@@ -14,6 +14,10 @@ internal sealed class ServerSettings
 
     public string? AudioDevice { get; init; }
     public string? PicoPort { get; init; }
+
+    /// <summary>Whether the Pico is on the GPIO header's serial link, rather than USB.</summary>
+    public bool PicoSerialLink { get; init; }
+
     public int ListenPort { get; init; }
     public int WebPort { get; init; }
     public int RigctlPort { get; init; }
@@ -49,6 +53,7 @@ internal sealed class ServerSettings
             CatPolling = ReadString("SHACKCAT_CAT_POLLING") == "1",
             AudioDevice = ReadString("SHACKCAT_AUDIO_DEVICE"),
             PicoPort = ReadString("SHACKCAT_PICO_PORT"),
+            PicoSerialLink = string.Equals(ReadString("SHACKCAT_PICO_LINK"), "serial", StringComparison.OrdinalIgnoreCase),
             ListenPort = ReadInt("SHACKCAT_LISTEN_PORT", 0),
             WebPort = ReadInt("SHACKCAT_WEB_PORT", 8080),
             RigctlPort = ReadInt("SHACKCAT_RIGCTL_PORT", 4532),

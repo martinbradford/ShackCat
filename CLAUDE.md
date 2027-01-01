@@ -5,7 +5,7 @@ Standing rules for Claude when working in this repository. Progress lives in [do
 ## Project
 
 ShackCat: a home-grown replacement for the Yaesu SCU-LAN10 network interface for the FTdx101D.
-- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake; board from `PICO_BOARD`: `pico2_w` default, `pico` for a Pico 1 on the bench). Keep the capture path to APIs common to RP2040 and RP2350; CYW43/Wi-Fi code must be conditional. Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B. Last phase of the roadmap.
+- `firmware/pico2w`: Pico 2W firmware, **C/C++ with the Pico SDK** (CMake; board from `PICO_BOARD`: `pico2_w` default, `pico2` for the finished unit, `pico` or `pico_w` for a Pico 1 on the bench). Keep the capture path to APIs common to RP2040 and RP2350; CYW43/Wi-Fi code must be conditional. Captures spectrum data from the radio's ACC socket and forwards it to the Pi 4B. Last phase of the roadmap.
 - `host`: Pi 4B software, **C# / .NET 10**, solution `host/ShackCat.slnx`.
   - `ShackCat.Protocol`: SCU-LAN10 protocol library. Keep it **free of I/O** (no sockets, serial, audio, files) so it can be unit-tested on Windows.
   - `ShackCat.Spectrum`: library for reading and picturing the spectrum feed, for our client and for 101Cats (Avalonia). **BSD-3-Clause**, unlike the rest: no code from Colin's GPL work, no references to our other projects, no packages, no UI, nothing Windows-only. Targets net8.0.

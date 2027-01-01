@@ -122,31 +122,17 @@ Once a second the radio sends `alive` and a zero byte on pin 12, and it streams 
 
 CLOCK, DATA2 and DATA1 are plain inputs with no pulls. CS alone has the Pico's weak pull-up, so that noise on an unconnected input isn't taken for frames.
 
-## Link to the Pi: USB now, UART in the finished unit
+## Link to the Pi: USB, or serial in the finished unit
 
-Martin's decision (2026-12-16): develop over USB, and move to a hardware UART for the finished product, which needs no USB cable between the two boards. Nothing below for the UART is built or tested yet.
+Martin's decision (2026-12-16): develop over USB, and use a hardware UART in the finished product, which needs no USB cable between the two boards. The serial link was written on 2026-12-29 and has been tested in software only: the firmware in a Pico 1 emulator, the server with a simulated Pico. The wiring and how to change over are in [pico-board-wiring.md](pico-board-wiring.md).
 
-The load is 25 frames x 4104 bytes = 102,600 bytes/s. At 8N1 that needs 1.03 Mbaud, so 2 Mbaud leaves about half spare.
-
-| Signal | Pico (UART0) | Pi 4B (PL011) |
-|---|---|---|
-| Pico to Pi data | GP16 TX | GPIO15 RXD |
-| Pi to Pico data | GP17 RX | GPIO14 TXD |
-| Pi ready to receive | GP18 CTS | GPIO17 RTS |
-| Pico ready to receive | GP19 RTS | GPIO16 CTS |
-| Ground | GND | GND |
-
-**Keep GP16 to GP19 free** when wiring the ACC socket. UART0's other pins won't do: GP3 is CLOCK. Both boards use 3.3 V logic.
-
-What changes with the link, and what doesn't:
-
-- Unchanged: the capture, the packets and everything from the server's decoded frames to the viewers.
-- Firmware: packets leave through `send_packet()` only. USB has its own buffer for three frames; the UART needs one, sent by DMA.
-- Errors: USB checks and repeats its data, a UART doesn't. Packets need a CRC, which Colin's format lacks, so it would be a new packet version, or a trailer that the Pi checks and removes.
-- Server: the port is opened in `SpectrumLink.ReadAsync()` only. `AccSerialReader` opens ports at a fixed 115200 baud, which USB ignores and a UART doesn't, so for the UART the server opens the port itself and feeds the library's `AccPacketReader`.
-- Heartbeat link: it's now on while USB is up. Over a UART the Pico needs another sign that the Pi is there, such as the Pi's RTS or a regular message.
-- Power and flashing both come through USB today. The finished unit needs 5 V to the Pico's VSYS, and a way to update the firmware: the Pico's debug (SWD) pins from the Pi, or an accessible USB socket. **Don't power VSYS from the Pi while USB is connected** without the diode shown in the Pico 2 W datasheet.
-- Pi: GPIO14 and 15 aren't set up as a serial port. Its fast UART (PL011) serves Bluetooth by default, so it needs `dtoverlay=disable-bt`, flow control turned on, and the serial console taken off it.
+- **Speed:** UART0 at 2 Mbaud, 8N1, with RTS/CTS. The load is 25 frames x 4108 bytes, about 1.03 Mbaud, so about half is spare. Both ends divide their clocks to exactly 2 Mbaud.
+- **Both links in one firmware.** Packets go over the serial link while the server is heard there, and over USB otherwise.
+- **The server says it's there** by sending `k` once a second. Three seconds without one and the Pico stops sending, stops driving its data pin (the Pi's processor may be off while the header's 5 V is on) and unlinks the radio's heartbeat, as when USB is unplugged.
+- **Errors:** USB checks and repeats its data, a UART doesn't. Each packet has flags bit 7 set and ends with a CRC-32 (zlib's, uint32 LE) of the header and payload. The server throws damaged packets away, clears the flag and hands the rest to Colin's library in his own format. Losses show in the sequence numbers, and damaged packets are also counted by themselves.
+- **Buffering:** a 16 KB queue sent by DMA, room for three frames, as over USB. RTS from the Pi holds it while Linux is busy.
+- **Commands:** only `i` works over the serial link. `2` and `3` are ignored there, so that noise can't change the saved sampling mode.
+- **Server:** `SerialPicoReader` and `PicoPacketCheck`. The library's own port reader is still used for USB.
 
 ## Output: Colin's packet format over USB CDC
 
@@ -158,7 +144,7 @@ Packet = 8-byte header + payload:
 |---|---|
 | 0-1 | `Y` `A` |
 | 2 | Type: `F` frame, `T` status text |
-| 3 | Flags: bit 0 = frame filled the buffer, may be cut short |
+| 3 | Flags: bit 0 = frame filled the buffer, may be cut short; bit 7 = a CRC follows (serial link only) |
 | 4-5 | Payload length, uint16 LE |
 | 6-7 | Sequence number, uint16 LE; counts every packet made, including dropped ones |
 

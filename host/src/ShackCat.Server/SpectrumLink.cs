@@ -20,7 +20,7 @@ internal sealed record SpectrumUpdate(byte[]? Main, byte[]? Sub, byte[]? Status)
 }
 
 /// <summary>
-/// Reads the radio's scope frames from the Pico 2W's USB port and hands them to whoever is
+/// Reads the radio's scope frames from the Pico, over USB or the serial link, and hands them to whoever is
 /// viewing. Colin MM5AGM's YaesuAccScope library does the reading and decoding. The port is
 /// opened again whenever the Pico goes away or falls silent.
 /// </summary>
@@ -50,7 +50,11 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
 
     /// <summary>What the viewers and the dashboard are told.</summary>
     internal sealed record Snapshot(bool PicoConnected, string Message, int FramesPerSecond, long PacketsMissed,
-        string? Firmware, long? NotSent);
+        string? Firmware, long? NotSent)
+    {
+        /// <summary>Of those missed, the ones that arrived damaged. Null over USB, which checks its own data.</summary>
+        public long? PacketsDamaged { get; init; }
+    }
 
     public Snapshot Now
     {
@@ -101,10 +105,8 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
     private async Task<string> ReadAsync(string port, CancellationToken stoppingToken)
     {
         TaskCompletionSource<string> failed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        using AccSerialReader reader = new(port);
-        reader.FrameReceived += OnFrame;
-        reader.StatusReceived += OnStatus;
-        reader.Failed += (_, exception) => failed.TrySetResult(exception.Message);
+        PicoEvents events = new(OnFrame, OnStatus, exception => failed.TrySetResult(exception.Message));
+        using IPicoReader reader = settings.PicoSerialLink ? new SerialPicoReader(port, events) : new UsbPicoReader(port, events);
         _heartbeats = null;
         _heartbeatsRising = false;
         Interlocked.Exchange(ref _framesSinceCheck, 0);
@@ -122,6 +124,7 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
         bool heard = false;
         long opened = Stopwatch.GetTimestamp();
         StartUpLosses losses = new();
+        long damagedBefore = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.WhenAny(failed.Task, Task.Delay(_checkInterval, stoppingToken));
@@ -139,7 +142,16 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
             AccStatus? status = reader.LastStatus;
             heard |= frames > 0 || status is not null;
             long lost = losses.LostSince(reader.PacketsMissed, Stopwatch.GetElapsedTime(opened));
-            Publish(new Snapshot(heard, Explain(heard, frames), frames, lost, status?.FirmwareVersion, status?.NotSent));
+            Publish(new Snapshot(heard, Explain(heard, frames), frames, lost, status?.FirmwareVersion, status?.NotSent)
+            {
+                PacketsDamaged = reader.PacketsDamaged,
+            });
+            if (reader.PacketsDamaged is long damaged && damaged > damagedBefore)
+            {
+                logger.LogWarning("Spectrum: {Count} damaged on the serial link from the Pico, {Total} since it was opened",
+                    damaged - damagedBefore, damaged);
+                damagedBefore = damaged;
+            }
         }
 
         return "the server is stopping";
@@ -154,7 +166,7 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
             : "nothing heard from the radio: it's off, or ACC pin 12 isn't connected to the Pico";
     }
 
-    private void OnFrame(object? sender, AccFrameEventArgs e)
+    private void OnFrame(AccFrame frame)
     {
         Volatile.Write(ref _heardAt, Environment.TickCount64);
         Interlocked.Increment(ref _framesSinceCheck);
@@ -165,7 +177,7 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
             return;
         }
 
-        Send(Update(e.Frame, sequence));
+        Send(Update(frame, sequence));
     }
 
     internal static SpectrumUpdate Update(AccFrame frame, uint sequence)
@@ -211,10 +223,10 @@ internal sealed partial class SpectrumLink(ServerSettings settings, ILogger<Spec
         }.Encode();
     }
 
-    private void OnStatus(object? sender, AccStatusEventArgs e)
+    private void OnStatus(AccStatus status)
     {
         Volatile.Write(ref _heardAt, Environment.TickCount64);
-        Match match = HeartbeatText().Match(e.Status.Text);
+        Match match = HeartbeatText().Match(status.Text);
         if (match.Success && long.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out long count))
         {
             _heartbeatsRising = count > (_heartbeats ?? 0);
