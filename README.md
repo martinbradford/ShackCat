@@ -46,6 +46,21 @@ Audio, CAT and the dashboard work without the Pico, so you can start with just t
 
 ![The ShackCat client's main window](docs/images/client.png)
 
+### If the client can't connect but the dashboard opens
+
+If the client says "Unable to connect to the remote server" or "No status from the Pi", while the dashboard opens in a browser on the same PC, a VPN or security program on that PC may be the cause. We have seen this with Norton VPN turned on. Windows refused the kind of network connection that .NET programs such as the client and 101Cats normally open, a combined IPv6 and IPv4 one, even though the Pi's address was an IPv4 one. Browsers can still get through.
+
+Try either of these:
+
+- **Turn the VPN off**, unless it is the one you need to reach the Pi.
+- **Tell .NET to use IPv4 only.** This cured it. In PowerShell:
+
+  ```powershell
+  [Environment]::SetEnvironmentVariable('DOTNET_SYSTEM_NET_DISABLEIPV6', '1', 'User')
+  ```
+
+  Then close the client and 101Cats, and the terminal or Visual Studio you start them from, and start them again. The setting applies to all .NET programs that you run under your Windows account. To undo it, run the same line with `$null` in place of `'1'`.
+
 ## Using WSJT-X and other programs
 
 The other program needs two things: the radio's sound, which the ShackCat client carries, and control of the radio (CAT), which comes from the Pi.
