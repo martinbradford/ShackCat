@@ -15,3 +15,4 @@
 | [ft-710.md](ft-710.md) | A guide for an FT-710 owner who wants to add that radio. Not supported yet |
 | [client-profiles.md](client-profiles.md) | Saved settings for different places, in the Windows client |
 | [audio.md](audio.md) | Bi-directional USB audio |
+| [wifi.md](wifi.md) | Running the Pi on Wi-Fi: what to expect, and how to try yours before you build |

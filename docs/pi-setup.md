@@ -3,7 +3,7 @@
 How to build the Pi from a blank card. The server itself comes entirely from this repository. The list at the end says what doesn't.
 
 1. Write **Raspberry Pi OS (64-bit)** to a card with Raspberry Pi Imager. Set the user name, password and host name there. This Pi runs the Debian 13 version, with the user in the `dialout` and `audio` groups, which is usual for the first user.
-2. Connect the Pi by network cable, and the radio by USB.
+2. Connect the Pi by network cable, and the radio by USB. If a cable isn't possible, see [wifi.md](wifi.md) first.
 3. Install Git (`sudo apt install git`) and the [.NET 10 SDK](https://learn.microsoft.com/dotnet/core/install/linux-scripted-manual). This Pi has the SDK in `~/.dotnet`.
 4. Clone this repository.
 5. Copy `tools/env.example.sh` to `tools/env.local.sh` and edit it:
